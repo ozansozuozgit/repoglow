@@ -1,52 +1,111 @@
 export const OUTPUT_PACKAGES = [
   { value: 'overview', label: 'Repo overview kit', description: 'README hero, architecture summary, and launch-ready one-liner.' },
   { value: 'architecture', label: 'Architecture explainer', description: 'Evidence-linked system map and narrated technical walkthrough.' },
-  { value: 'revival', label: 'Project revival kit', description: 'Honest state report for old, vibe-coded, or partially broken repos.' },
+  { value: 'video', label: 'Remotion video kit', description: 'Storyboard JSON plus a deterministic React video template.' },
   { value: 'launch', label: 'Launch kit', description: 'README assets, social copy, OG-card direction, and demo storyboard.' },
-  { value: 'full', label: 'Full presentation pack', description: 'Everything: docs, diagram, storyboard, launch copy, and verification notes.' },
+  { value: 'full', label: 'Full presentation pack', description: 'Docs, diagram, storyboard, Remotion preview, Codex brief, and verification notes.' },
 ];
 
 export const AI_BACKENDS = [
-  { value: 'codex', label: 'Codex CLI', note: 'Local subprocess bridge using the user\'s Codex subscription/session.' },
-  { value: 'claude', label: 'Claude Code', note: 'Repo reasoning and implementation through Claude Code CLI.' },
+  { value: 'codex', label: 'Codex CLI', note: 'Local dry-run bridge using the user\'s Codex subscription/session.' },
+  { value: 'claude', label: 'Claude Code', note: 'Optional repo reasoning through Claude Code CLI.' },
   { value: 'openrouter', label: 'OpenRouter', note: 'Hosted model routing when API keys are preferred.' },
   { value: 'local', label: 'Local/Ollama', note: 'Offline-friendly mode for private or low-risk drafting.' },
 ];
 
+export const DESIGN_STANCE = {
+  name: 'Simple wizard, playful editorial',
+  why: 'The user should know where to start in five seconds: pick repo, review proof, export kit.',
+  avoids: ['dense dark dashboard', 'metric wall', 'fake video magic', 'hidden AI execution'],
+};
+
 export const CODEX_BRIDGE = {
-  status: 'Connector scaffold ready',
+  status: 'Dry-run bridge ready',
   npmDoctor: 'npm run repoglow:doctor',
   npmDryRun: 'npm run repoglow:codex:dry -- --repo ./project --package overview',
-  directCommand: 'codex exec --full-auto "Create an evidence-grounded RepoGlow presentation JSON for ./project"',
   contract: [
     'Runs locally and never requires GitHub OAuth for the baseline.',
-    'Sends only the repo context selected by the local CLI prompt.',
-    'Writes generated artifacts under .repoglow/ or the chosen output directory.',
+    'Prints the exact Codex prompt before execution.',
+    'Requires --execute before spawning Codex.',
     'Keeps runtime capture off unless --run is explicitly provided.',
   ],
   guardrails: [
-    'Dry-run is the default: the connector prints the exact Codex command before executing.',
-    'The prompt asks Codex for evidence-backed JSON, not ungrounded marketing copy.',
-    'Every claim needs a source path or a confidence label.',
-    'Failures report missing codex binary, auth/session issues, and non-zero exit codes separately.',
+    'Dry-run is default so project context is not sent accidentally.',
+    'Every meaningful claim must cite a source path or carry uncertainty.',
+    'Generated files go under .repoglow/ before touching the user project.',
+  ],
+};
+
+export const DEFAULT_STORYBOARD = {
+  title: 'RepoGlow launch kit',
+  subtitle: 'A source-grounded repo presentation in under one minute',
+  durationSeconds: 24,
+  scenes: [
+    {
+      id: 'choose',
+      title: 'Choose the repo',
+      seconds: 5,
+      visual: 'A local folder drops into the RepoGlow intake card.',
+      proof: 'Local path or GitHub URL, static-first by default.',
+      confidence: 'High',
+    },
+    {
+      id: 'proof',
+      title: 'Review the proof',
+      seconds: 7,
+      visual: 'Claims line up with source chips and confidence labels.',
+      proof: 'README, package manifest, entrypoints, scripts.',
+      confidence: 'High',
+    },
+    {
+      id: 'map',
+      title: 'Map how it works',
+      seconds: 6,
+      visual: 'Architecture cards connect intake, analyzer, evidence, and export.',
+      proof: 'Detected files and declared scripts.',
+      confidence: 'Medium',
+    },
+    {
+      id: 'export',
+      title: 'Export the launch kit',
+      seconds: 6,
+      visual: 'README, diagram, storyboard JSON, Codex brief, and Remotion render appear in .repoglow/.',
+      proof: 'Proposed assets only; no overwrite without action.',
+      confidence: 'High',
+    },
   ],
 };
 
 const SAMPLE_FILES = [
-  { path: 'package.json', kind: 'manifest', signal: 'Vite, React, local frontend prototype', confidence: 0.95 },
-  { path: 'src/main.jsx', kind: 'entry', signal: 'Interactive single-page product cockpit', confidence: 0.92 },
-  { path: 'src/repoglow.js', kind: 'model', signal: 'Deterministic data contract for future CLI output', confidence: 0.9 },
-  { path: 'scripts/repoglow-cli.mjs', kind: 'CLI bridge', signal: 'Local Codex connector and static analyzer scaffold', confidence: 0.78 },
-  { path: 'repoglow-product-spec.md', kind: 'spec', signal: 'North-star local-first presentation studio', confidence: 0.98 },
+  { path: 'package.json', kind: 'manifest', signal: 'Vite, React, CLI scripts, local-first prototype', confidence: 0.95 },
+  { path: 'src/main.jsx', kind: 'app shell', signal: 'Guided three-step RepoGlow experience', confidence: 0.92 },
+  { path: 'src/repoglow.js', kind: 'data model', signal: 'Deterministic app, CLI, Codex, and Remotion contracts', confidence: 0.9 },
+  { path: 'scripts/repoglow-cli.mjs', kind: 'CLI bridge', signal: 'Doctor, analyze, export, and Codex dry-run commands', confidence: 0.82 },
+  { path: 'src/remotion/RepoGlowLaunch.jsx', kind: 'video renderer', signal: 'Storyboard JSON rendered through deterministic Remotion composition', confidence: 0.78 },
 ];
 
-const PIPELINE = [
-  { id: 'intake', title: 'Intake', status: 'ready', detail: 'Accept a local path or GitHub URL without forcing cloud auth.', output: 'Repo target + package intent' },
-  { id: 'cartography', title: 'Cartography', status: 'ready', detail: 'Detect manifests, routes, entrypoints, docs, scripts, and likely architecture seams.', output: 'Source map' },
-  { id: 'evidence', title: 'Evidence index', status: 'ready', detail: 'Bind every product claim to files, config, scripts, or explicit uncertainty.', output: 'Claim ledger' },
-  { id: 'codex', title: 'Codex bridge', status: 'connected', detail: 'Prepare a safe local Codex CLI prompt with dry-run, --no-run, and source-grounding guardrails.', output: 'Agent prompt' },
-  { id: 'story', title: 'Story director', status: 'demo', detail: 'Turn the evidence ledger into an architecture narrative, README hero, and storyboard.', output: 'Presentation plan' },
-  { id: 'export', title: 'Export kit', status: 'demo', detail: 'Write proposed assets locally before anything touches the user project.', output: '.repoglow artifacts' },
+const STEPS = [
+  {
+    id: 'source',
+    number: '1',
+    title: 'Choose source',
+    short: 'Paste a local path or GitHub URL.',
+    body: 'RepoGlow starts static-first: it reads files and metadata without running the project.',
+  },
+  {
+    id: 'proof',
+    number: '2',
+    title: 'Review evidence',
+    short: 'Check claims, sources, and confidence.',
+    body: 'Claims are source-linked, confidence-labeled, and explicit about missing evidence before export.',
+  },
+  {
+    id: 'export',
+    number: '3',
+    title: 'Export kit',
+    short: 'Write proposed assets under .repoglow/.',
+    body: 'README draft, architecture diagram, storyboard JSON, Codex brief, and Remotion render command stay local.',
+  },
 ];
 
 export function confidenceLabel(value) {
@@ -73,24 +132,52 @@ export function confidenceStats(evidence) {
   };
 }
 
-export function buildCodexRun({ repoPath, outputPackage = 'overview', allowRuntime = false, style = 'dark Linear-style devtool, honest and source-grounded' }) {
+export function buildCodexRun({ repoPath, outputPackage = 'overview', allowRuntime = false, style = 'simple friendly launch kit, source-grounded, no dashboard slop' }) {
   const target = repoPath?.trim() || './project';
   const modeFlag = allowRuntime ? '--run' : '--no-run';
-  const command = `codex exec --full-auto "Build a RepoGlow ${outputPackage} presentation package for ${target}. Use ${modeFlag}. Style: ${style}. Return evidence-grounded JSON plus proposed README/diagram/storyboard artifacts. Do not overwrite project files."`;
-  const cliCommand = `node scripts/repoglow-cli.mjs present ${JSON.stringify(target)} --agent codex --package ${outputPackage} ${modeFlag}`;
+  const cliCommand = `node scripts/repoglow-cli.mjs codex ${JSON.stringify(target)} --agent codex --package ${outputPackage} ${modeFlag}`;
+  const prompt = [
+    `Analyze ${target} as a local RepoGlow presentation job.`,
+    `Package: ${outputPackage}.`,
+    `Mode: ${allowRuntime ? 'runtime capture is allowed if safe' : 'do not execute the target project'}.`,
+    `Design stance: ${style}.`,
+    'Return evidence-grounded JSON plus proposed README, diagram, storyboard, and launch copy.',
+    'Every meaningful claim must cite a source path or carry an uncertainty label.',
+    'Write only proposed assets under .repoglow/ unless explicitly told otherwise.',
+  ].join('\n');
+
   return {
     target,
     mode: allowRuntime ? 'Runtime capture allowed' : 'Static-first / no runtime',
-    command,
+    command: `codex exec --full-auto ${JSON.stringify(prompt)}`,
     cliCommand,
-    prompt: [
-      `Analyze ${target} as a local RepoGlow source-grounded presentation job.`,
-      `Package: ${outputPackage}.`,
-      `Mode: ${allowRuntime ? 'runtime capture is allowed if safe' : 'do not execute the target project'}.`,
-      'Return JSON with repo, files, evidence, architecture, scenes, launchKit, honesty, risks, and nextActions.',
-      'Every meaningful claim must cite a source path or carry an uncertainty label.',
-      'Write only proposed assets under .repoglow/ unless explicitly told otherwise.',
-    ].join('\n'),
+    prompt,
+  };
+}
+
+export function buildRemotionRenderCommand({ outputDir = '.repoglow', composition = 'RepoGlowLaunch', frame = 45 } = {}) {
+  return `npm run remotion:still -- --frame=${frame} --output=${outputDir}/remotion-preview.png # composition: ${composition}`;
+}
+
+export function buildExportManifest({ repoPath, outputPackage, aiBackend, allowRuntime }) {
+  const target = repoPath?.trim() || './project';
+  const pkg = OUTPUT_PACKAGES.find((item) => item.value === outputPackage) ?? OUTPUT_PACKAGES[0];
+  const backend = AI_BACKENDS.find((item) => item.value === aiBackend) ?? AI_BACKENDS[0];
+  return {
+    version: 1,
+    generatedBy: 'RepoGlow prototype',
+    target,
+    package: pkg.value,
+    backend: backend.value,
+    runtimeAllowed: Boolean(allowRuntime),
+    files: [
+      '.repoglow/analysis.json',
+      '.repoglow/evidence.json',
+      '.repoglow/README.proposed.md',
+      '.repoglow/diagram.mmd',
+      '.repoglow/storyboard.json',
+      '.repoglow/remotion-render-command.txt',
+    ],
   };
 }
 
@@ -102,42 +189,43 @@ export function analyzeRepoGlowProject({ repoPath, outputPackage, aiBackend, all
   const evidence = [
     {
       id: 'ev-001',
-      claim: 'RepoGlow should produce useful presentations even when a target project cannot run.',
+      claim: 'RepoGlow should start as a three-step local workflow, not a dense dashboard.',
       confidence: 0.96,
-      source: 'repoglow-product-spec.md',
-      detail: 'The spec prioritizes static analysis, architecture inference, diagrams, and storytelling before runtime capture.',
+      source: 'sketches/README.md, src/main.jsx',
+      detail: 'The current direction is choose source, review proof, export kit.',
     },
     {
       id: 'ev-002',
-      claim: 'Codex CLI is a first-class local AI backend, not a vague dropdown option.',
-      confidence: 0.88,
-      source: 'repoglow-product-spec.md, scripts/repoglow-cli.mjs',
-      detail: 'The product spec calls for a Codex adapter, and the prototype now exposes dry-run/doctor commands and prompt contract details.',
+      claim: 'Codex CLI is an optional local backend with dry-run-first safety.',
+      confidence: 0.9,
+      source: 'scripts/repoglow-cli.mjs, src/repoglow.js',
+      detail: 'The bridge prints commands and requires --execute before spawning Codex.',
     },
     {
       id: 'ev-003',
-      claim: 'The current frontend is a real preview cockpit, but still uses deterministic sample analysis.',
-      confidence: 0.91,
-      source: 'src/main.jsx, src/repoglow.js',
-      detail: 'The UI is interactive and testable while explicitly labeling sample data and future analyzer/rendering work.',
+      claim: 'Remotion is a concrete renderer for storyboard output, not a fake video promise.',
+      confidence: 0.86,
+      source: 'src/remotion/Root.jsx, src/remotion/RepoGlowLaunch.jsx',
+      detail: 'Storyboard data is rendered by a deterministic React composition.',
     },
     {
       id: 'ev-004',
-      claim: 'HyperFrames-style video should be storyboarded before claiming MP4 rendering is available.',
-      confidence: 0.82,
-      source: 'repoglow-product-spec.md',
-      detail: 'The product spec makes video central, but this prototype honestly shows scene planning rather than fake rendering.',
+      claim: 'The browser preview remains deterministic and does not scan arbitrary local folders by itself.',
+      confidence: 0.78,
+      source: 'src/main.jsx, README.md',
+      detail: 'Real filesystem access belongs in the CLI/local bridge, not the browser sandbox.',
     },
     {
       id: 'ev-005',
-      claim: 'Real repo scanning is partly scaffolded, but full analyzer, renderers, and AI adapters are not production-complete yet.',
-      confidence: 0.72,
-      source: 'scripts/repoglow-cli.mjs, current codebase',
-      detail: 'Doctor/dry-run/static output exist as the bridge layer; deeper AST analysis and actual artifact rendering remain next-stage work.',
+      claim: 'Full AST-level repo scanning is still a next-stage feature.',
+      confidence: 0.7,
+      source: 'scripts/repoglow-cli.mjs, README.md',
+      detail: 'The CLI inspects top-level files and writes proposed artifacts, but deeper evidence extraction remains future work.',
     },
   ];
 
   return {
+    design: DESIGN_STANCE,
     repo: {
       name: normalizedPath.split('/').filter(Boolean).at(-1) || 'local-repo',
       path: normalizedPath,
@@ -146,56 +234,51 @@ export function analyzeRepoGlowProject({ repoPath, outputPackage, aiBackend, all
       package: selectedPackage,
       backend: selectedBackend,
       score: 86,
-      summary:
-        'RepoGlow is a local-first presentation studio that turns messy repositories into source-grounded diagrams, storyboards, README assets, and launch materials without hiding uncertainty.',
+      summary: 'RepoGlow turns a repo into an honest launch kit: proof, architecture, README draft, storyboard JSON, optional Codex prompt, and Remotion preview.',
     },
+    steps: STEPS,
     files: SAMPLE_FILES,
-    pipeline: PIPELINE,
     evidence,
     confidence: confidenceStats(evidence),
     codex: {
       ...CODEX_BRIDGE,
       run: codexRun,
     },
+    remotion: {
+      status: 'Template ready',
+      compositionId: 'RepoGlowLaunch',
+      width: 1920,
+      height: 1080,
+      fps: 30,
+      durationInFrames: DEFAULT_STORYBOARD.durationSeconds * 30,
+      renderCommand: buildRemotionRenderCommand(),
+      storyboard: DEFAULT_STORYBOARD,
+    },
+    artifacts: [
+      { id: 'readme', title: 'README.proposed.md', plain: 'A source-backed opening section and demo guide.', state: 'Draft export' },
+      { id: 'diagram', title: 'diagram.mmd', plain: 'Simple architecture map grounded in files and scripts.', state: 'Draft export' },
+      { id: 'storyboard', title: 'storyboard.json', plain: 'Scene list that can feed Remotion templates.', state: 'Ready for renderer' },
+      { id: 'remotion', title: 'remotion-preview.png', plain: 'One-frame preview or full MP4 via Remotion.', state: 'Template added' },
+      { id: 'codex', title: 'codex-brief.txt', plain: 'Dry-run local prompt for richer evidence writing.', state: 'Optional' },
+    ],
     architecture: [
-      { label: 'Repo intake', value: 'Path, GitHub URL, or archive enters local workspace', evidence: 'CLI flags + frontend input' },
-      { label: 'Static analyzer', value: 'Manifests, docs, routes, components, scripts, env hints', evidence: 'No runtime required' },
-      { label: 'Evidence index', value: 'Claims with confidence, source paths, and missing-proof warnings', evidence: 'Trust layer' },
-      { label: 'Codex adapter', value: 'Optional local agent prompt builds richer narratives from selected context', evidence: 'Dry-run command + guardrails' },
-      { label: 'Presentation director', value: 'README hero, diagrams, storyboard, launch copy', evidence: 'Package selection' },
-      { label: 'Safe export', value: '.repoglow/ proposed assets before overwrite/apply', evidence: 'Local-first principle' },
+      { label: 'Intake', value: 'Local path, GitHub URL, or archive', evidence: 'UI + CLI args' },
+      { label: 'Analyzer', value: 'Static file metadata, manifests, docs, scripts', evidence: 'No runtime by default' },
+      { label: 'Evidence ledger', value: 'Claims with source paths and confidence', evidence: 'Trust layer' },
+      { label: 'Export writers', value: 'Proposed assets under .repoglow/', evidence: 'Local-first' },
+      { label: 'Render lane', value: 'Storyboard JSON becomes Remotion composition', evidence: 'React video template' },
     ],
-    scenes: [
-      { id: 'scene-1', title: 'Cold open: the repo glow-up', duration: '0:00–0:07', visual: 'Dark repo tree blooms into labeled evidence cards', proof: 'README + package manifest' },
-      { id: 'scene-2', title: 'What the project actually is', duration: '0:07–0:19', visual: 'One-sentence summary with source chips beneath each claim', proof: 'Docs, entrypoints, user-facing strings' },
-      { id: 'scene-3', title: 'How it works', duration: '0:19–0:38', visual: 'Architecture layers connect from intake to export', proof: 'Imports, config files, scripts, service boundaries' },
-      { id: 'scene-4', title: 'Confidence and gaps', duration: '0:38–0:49', visual: 'High/medium/uncertain claims stay visible instead of being hidden', proof: 'Evidence ledger' },
-      { id: 'scene-5', title: 'Launch package', duration: '0:49–1:05', visual: 'README hero, diagram, storyboard, and social copy cards fan out', proof: 'Export manifest' },
-    ],
-    launchKit: [
-      { title: 'README hero', body: 'A proposed opening section with install, quick demo, and honest limitation notes.', state: 'Draftable now' },
-      { title: 'Architecture diagram', body: 'SVG/Mermaid-ready system map grounded in manifests, imports, and detected boundaries.', state: 'Storyboarded' },
-      { title: 'Codex run brief', body: 'Copyable local prompt/command that asks Codex for evidence JSON and proposed artifacts.', state: 'Connected scaffold' },
-      { title: 'HyperFrames storyboard', body: 'Editable 60-second scene list that can later render to MP4/GIF.', state: 'Mock storyboard' },
-      { title: 'Launch copy', body: 'Short X/HN/Product Hunt snippets that avoid unsupported claims.', state: 'Ready as draft' },
-    ],
-    risks: [
-      'Full AST/static analyzer is scaffolded, not production complete.',
-      'Codex execution depends on the user\'s local Codex login/session.',
-      'HyperFrames rendering is still storyboard-only in this prototype.',
-      'Browser UI cannot directly spawn local Codex without an app/CLI bridge process.',
+    exportManifest: buildExportManifest({ repoPath: normalizedPath, outputPackage, aiBackend, allowRuntime }),
+    honesty: [
+      'The browser app shows deterministic preview data; local scanning happens through the CLI.',
+      'Codex is dry-run-first and requires explicit --execute.',
+      'Remotion renders from storyboard data; RepoGlow does not claim AI-generated video magic.',
+      'Runtime capture is optional and off by default.',
     ],
     nextActions: [
-      'Expand scripts/repoglow-cli.mjs into a package bin with real file-tree and evidence extraction.',
-      'Add a small local server or desktop shell if the browser cockpit should launch Codex directly.',
-      'Implement .repoglow export writers for README.proposed.md, diagram.mmd/svg, and storyboard JSON.',
-      'Add fixture repos to test confidence scoring and missing-proof behavior.',
-    ],
-    honesty: [
-      'This preview remains deterministic in-browser: no repository scanning, AI calls, or HyperFrames rendering happen from the React app itself.',
-      'The local CLI bridge now has doctor/dry-run/analyze commands so Codex wiring can be tested outside the browser sandbox.',
-      'Claims are confidence-labeled and source-linked; uncertain gaps remain visible.',
-      'Runtime capture is optional and off by default; static analysis is the baseline path.',
+      'Expand CLI scanning from top-level metadata to file-by-file evidence extraction.',
+      'Add an asset editor screen for generated README, diagram, and storyboard drafts.',
+      'Render a full MP4 from the Remotion template after the storyboard contract stabilizes.',
     ],
   };
 }

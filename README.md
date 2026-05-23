@@ -1,20 +1,18 @@
 # RepoGlow
 
-RepoGlow is an open-source, local-first presentation studio for codebases. It turns a local project or GitHub repo into an evidence-backed presentation kit: architecture diagrams, HyperFrames-style video storyboards, README assets, Codex run briefs, and launch copy.
+RepoGlow is a local-first presentation studio for codebases. It turns a local project or GitHub repo into an evidence-backed launch kit: README draft, architecture diagram, source-confidence ledger, storyboard JSON, optional Codex prompt, and a deterministic Remotion video preview.
 
-This repository currently contains a polished Vite/React cockpit plus a small local CLI bridge. The browser UI still uses deterministic preview data, but the CLI can now verify Codex availability, produce a static RepoGlow JSON analysis, and dry-run the exact Codex prompt/command before any project context is sent to an AI backend.
+The product direction is intentionally simple: pick a repo, review the proof, export proposed assets. The browser UI is no longer a dense dashboard; it is a guided three-step flow designed so a first-time user knows where to start.
 
-## What the prototype shows
+## What this prototype implements
 
-- Local path / GitHub URL intake
-- Output package selection
-- BYO AI backend selection, with Codex CLI as the default local bridge
-- Evidence map with confidence labels
-- Static-first architecture pipeline
-- HyperFrames-style storyboard
-- README / diagram / launch kit surfaces
-- Honesty checks for what is demo data vs. implemented behavior
-- Copyable Codex CLI prompt contract and guardrails
+- Simple Vite/React frontend flow: choose source → review proof → export kit
+- skills.sh `frontend-design`-driven visual direction with sketches in `sketches/`
+- Local CLI bridge for doctor/analyze/export/Codex dry-runs
+- Dry-run-first Codex integration; `--execute` is required before spawning Codex
+- Proposed asset export under `.repoglow/`
+- Remotion composition that renders `RepoGlowLaunch` from storyboard data
+- Smoke tests covering data contracts, CLI parsing, export writers, and Remotion command contract
 
 ## Run the preview UI
 
@@ -23,44 +21,71 @@ PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npm install
 PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npm run dev -- --host 127.0.0.1 --port 5181 --strictPort
 ```
 
-## Build
-
-```bash
-PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npm run build
-```
-
-## Smoke test
+## Build and test
 
 ```bash
 PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npm run test:smoke
+PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npm run build
 ```
 
-## Codex bridge
+## CLI
 
-Check that local Codex CLI is available:
+Check local Codex availability:
 
 ```bash
 PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npm run repoglow:doctor
 ```
 
-Generate static JSON analysis from the local scaffold:
+Analyze the current repo as JSON:
 
 ```bash
-PATH=/opt/homebrew/bin:/usr/local/bin:$PATH node scripts/repoglow-cli.mjs analyze . --json
+PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npm run repoglow:analyze
 ```
 
-Dry-run a Codex presentation job without sending code to Codex:
+Export proposed assets locally:
 
 ```bash
-PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npm run repoglow:codex:dry -- --repo . --package overview
+PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npm run repoglow:export
 ```
 
-Actually spawning Codex requires an explicit `--execute` flag:
+This writes proposed files under `.repoglow/`, including:
+
+- `analysis.json`
+- `evidence.json`
+- `README.proposed.md`
+- `diagram.mmd`
+- `storyboard.json`
+- `codex-brief.txt`
+- `remotion-render-command.txt`
+
+Dry-run Codex without sending code:
+
+```bash
+PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npm run repoglow:codex:dry
+```
+
+Actually spawning Codex requires explicit execution:
 
 ```bash
 PATH=/opt/homebrew/bin:/usr/local/bin:$PATH node scripts/repoglow-cli.mjs codex . --package overview --no-run --execute
 ```
 
+## Remotion
+
+Render a still preview from the storyboard-backed composition:
+
+```bash
+PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npm run remotion:still
+```
+
+Render the full MP4:
+
+```bash
+PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npm run remotion:render
+```
+
+Remotion is an output lane, not the whole app. RepoGlow remains the planning/editor cockpit; Remotion turns the exported storyboard into real video assets.
+
 ## Current prototype boundary
 
-The frontend is working and polished, and the local CLI bridge now verifies Codex and emits the expected data shape. Full repo scanning, AST-level evidence extraction, AI-generated artifacts, and HyperFrames MP4/GIF rendering are still next-stage implementation work. The product should keep writing proposed assets locally under `.repoglow/` or another selected output directory before applying anything to a target repo.
+The browser UI uses deterministic preview data. Real filesystem access and artifact writing happen through the local CLI. The current analyzer is useful but shallow: it inspects top-level metadata and writes proposed assets, while deeper AST-level evidence extraction remains future work. Runtime capture is off by default, and AI execution is never automatic.

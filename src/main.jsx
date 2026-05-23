@@ -1,33 +1,27 @@
 import React, { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { Toaster, toast } from 'sonner';
 import * as Select from '@radix-ui/react-select';
 import {
   ArrowRight,
   BadgeCheck,
-  Boxes,
-  BrainCircuit,
-  CheckCircle2,
+  BookOpen,
+  Check,
   ChevronDown,
   ClipboardCopy,
   Code2,
-  FileCode2,
+  FileText,
   Film,
-  Gauge,
+  FolderOpen,
   GitBranch,
-  Globe2,
-  Layers3,
   LockKeyhole,
-  MonitorCheck,
   Play,
   Rocket,
-  Route,
-  SearchCode,
+  Search,
   ShieldCheck,
   Sparkles,
   Terminal,
-  TriangleAlert,
   WandSparkles,
 } from 'lucide-react';
 import './styles.css';
@@ -39,26 +33,16 @@ import {
   confidenceLabel,
 } from './repoglow.js';
 
-const outputTabs = [
-  { id: 'evidence', label: 'Evidence', icon: ShieldCheck, helper: 'claim ledger' },
-  { id: 'architecture', label: 'Architecture', icon: Layers3, helper: 'system map' },
-  { id: 'video', label: 'Video', icon: Film, helper: 'storyboard' },
-  { id: 'launch', label: 'Launch', icon: Rocket, helper: 'asset kit' },
-  { id: 'codex', label: 'Codex', icon: Terminal, helper: 'local bridge' },
-];
-
 function FieldSelect({ value, onValueChange, options, ariaLabel }) {
   return (
     <Select.Root value={value} onValueChange={onValueChange}>
       <Select.Trigger className="selectTrigger" aria-label={ariaLabel}>
         <Select.Value />
-        <Select.Icon asChild>
-          <ChevronDown size={16} aria-hidden="true" />
-        </Select.Icon>
+        <Select.Icon asChild><ChevronDown size={16} /></Select.Icon>
       </Select.Trigger>
       <Select.Portal>
-        <Select.Content className="selectContent" position="popper" sideOffset={8} align="start">
-          <Select.Viewport className="selectViewport">
+        <Select.Content className="selectContent" position="popper" sideOffset={8}>
+          <Select.Viewport>
             {options.map((option) => (
               <Select.Item key={option.value} value={option.value} className="selectItem">
                 <Select.ItemText>{option.label}</Select.ItemText>
@@ -71,219 +55,139 @@ function FieldSelect({ value, onValueChange, options, ariaLabel }) {
   );
 }
 
-function StatusPill({ children, tone = 'neutral' }) {
-  return <span className={`statusPill ${tone}`}>{children}</span>;
-}
-
-function CopyButton({ text, children, className = 'copyButton' }) {
+function CopyButton({ text, children, className = 'ghostButton' }) {
   function copy() {
     navigator.clipboard?.writeText(text);
-    toast.success('Copied to clipboard');
+    toast.success('Copied');
   }
+  return <button type="button" className={className} onClick={copy}><ClipboardCopy size={17} />{children}</button>;
+}
 
+function StepCard({ step, active, onClick }) {
   return (
-    <button className={className} type="button" onClick={copy}>
-      <ClipboardCopy size={16} /> {children}
+    <button className={`stepCard ${active ? 'active' : ''}`} type="button" onClick={onClick}>
+      <span className="stepNumber">{step.number}</span>
+      <span>
+        <strong>{step.title}</strong>
+        <small>{step.short}</small>
+      </span>
     </button>
   );
 }
 
-function TrustMetric({ icon: Icon, label, value, detail, tone = 'neutral' }) {
+function EvidenceList({ evidence }) {
   return (
-    <motion.article className={`trustMetric ${tone}`} whileHover={{ y: -2 }} transition={{ type: 'spring', stiffness: 420, damping: 28 }}>
-      <div className="trustIcon"><Icon size={18} /></div>
-      <div>
-        <span>{label}</span>
-        <strong>{value}</strong>
-        <p>{detail}</p>
-      </div>
-    </motion.article>
-  );
-}
-
-function EvidenceCard({ item }) {
-  const level = confidenceClass(item.confidence);
-  return (
-    <motion.article className={`evidenceCard ${level}`} layout>
-      <div className="evidenceTopline">
-        <StatusPill tone={level}>{confidenceLabel(item.confidence)} confidence</StatusPill>
-        <span>{Math.round(item.confidence * 100)}%</span>
-      </div>
-      <h3>{item.claim}</h3>
-      <p>{item.detail}</p>
-      <div className="sourceChip"><FileCode2 size={14} />{item.source}</div>
-    </motion.article>
-  );
-}
-
-function PipelineRail({ analysis, activeStage, onStageChange }) {
-  return (
-    <aside className="studioRail card">
-      <div className="sectionTitle compact">
-        <span><Route size={16} /> Generation path</span>
-        <StatusPill tone="high">Guided</StatusPill>
-      </div>
-      <div className="pipelineSteps">
-        {analysis.pipeline.map((step, index) => (
-          <button
-            className={`pipelineStep ${step.status} ${activeStage === step.id ? 'selected' : ''}`}
-            key={step.id}
-            type="button"
-            onClick={() => onStageChange(step.id)}
-          >
-            <span>{String(index + 1).padStart(2, '0')}</span>
-            <div>
-              <strong>{step.title}</strong>
-              <p>{step.detail}</p>
-              <small>{step.output}</small>
-            </div>
-          </button>
-        ))}
-      </div>
-      <div className="fileDrawer">
-        <div className="sectionTitle compact">
-          <span><GitBranch size={16} /> Source signals</span>
-        </div>
-        {analysis.files.map((file) => (
-          <div className="fileRow" key={file.path}>
-            <Code2 size={16} />
-            <div>
-              <strong>{file.path}</strong>
-              <span>{file.kind} · {file.signal}</span>
-            </div>
-            <StatusPill tone={confidenceClass(file.confidence)}>{Math.round(file.confidence * 100)}%</StatusPill>
-          </div>
-        ))}
-      </div>
-    </aside>
-  );
-}
-
-function ArchitectureFlow({ items }) {
-  return (
-    <div className="architectureFlow">
-      {items.map((item, index) => (
-        <motion.article className="architectureNode" key={item.label} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.04 }}>
-          <div className="nodeNumber">{String(index + 1).padStart(2, '0')}</div>
-          <h3>{item.label}</h3>
-          <p>{item.value}</p>
-          <small>{item.evidence}</small>
-        </motion.article>
-      ))}
-    </div>
-  );
-}
-
-function VideoStoryboard({ scenes }) {
-  return (
-    <div className="storyboard">
-      {scenes.map((scene, index) => (
-        <motion.article className="sceneCard" key={scene.id} initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: index * 0.04 }}>
-          <div className="sceneFrame">
-            <Film size={20} />
-            <span>{scene.duration}</span>
-          </div>
+    <div className="evidenceList">
+      {evidence.map((item) => (
+        <article className={`proofRow ${confidenceClass(item.confidence)}`} key={item.id}>
           <div>
-            <h3>{scene.title}</h3>
-            <p>{scene.visual}</p>
-            <small>Proof: {scene.proof}</small>
+            <span className="confidence">{confidenceLabel(item.confidence)} · {Math.round(item.confidence * 100)}%</span>
+            <h3>{item.claim}</h3>
+            <p>{item.detail}</p>
           </div>
-        </motion.article>
+          <code>{item.source}</code>
+        </article>
       ))}
     </div>
   );
 }
 
-function CodexBridge({ codex }) {
+function ArtifactCard({ item }) {
+  const icons = { readme: FileText, diagram: GitBranch, storyboard: BookOpen, remotion: Film, codex: Terminal };
+  const Icon = icons[item.id] ?? FileText;
   return (
-    <div className="codexBridge">
-      <div className="terminalCard">
-        <div className="terminalChrome"><span /> <span /> <span /> <strong>Codex local bridge</strong></div>
-        <code>{codex.run.cliCommand}</code>
-        <CopyButton text={codex.run.cliCommand}>Copy CLI command</CopyButton>
-      </div>
-      <div className="bridgeGrid">
-        <article>
-          <h3>Connector contract</h3>
-          {codex.contract.map((item) => <p key={item}><CheckCircle2 size={15} />{item}</p>)}
-        </article>
-        <article>
-          <h3>Guardrails</h3>
-          {codex.guardrails.map((item) => <p key={item}><ShieldCheck size={15} />{item}</p>)}
-        </article>
-      </div>
-      <div className="promptBox">
-        <div className="sectionTitle compact">
-          <span><BrainCircuit size={16} /> Prompt sent to Codex</span>
-          <CopyButton text={codex.run.prompt}>Copy prompt</CopyButton>
+    <article className={`artifactCard ${item.id}`}>
+      <div className="artifactIcon"><Icon size={22} /></div>
+      <span>{item.state}</span>
+      <h3>{item.title}</h3>
+      <p>{item.plain}</p>
+    </article>
+  );
+}
+
+function SourceStep({ analysis, repoPath, setRepoPath, outputPackage, setOutputPackage, aiBackend, setAiBackend, allowRuntime, setAllowRuntime, onAnalyze }) {
+  return (
+    <div className="panelGrid">
+      <section className="startCard cardLift">
+        <span className="eyebrow">Start here</span>
+        <h2>What repo should RepoGlow turn into a launch kit?</h2>
+        <label className="repoField">
+          <FolderOpen size={20} />
+          <input value={repoPath} onChange={(event) => setRepoPath(event.target.value)} aria-label="Repository path or GitHub URL" />
+        </label>
+        <div className="controlGrid">
+          <label>Output kit<FieldSelect value={outputPackage} onValueChange={setOutputPackage} options={OUTPUT_PACKAGES} ariaLabel="Output package" /></label>
+          <label>AI helper<FieldSelect value={aiBackend} onValueChange={setAiBackend} options={AI_BACKENDS} ariaLabel="AI backend" /></label>
         </div>
-        <pre>{codex.run.prompt}</pre>
-      </div>
+        <button className={`safetyToggle ${allowRuntime ? 'enabled' : ''}`} type="button" onClick={() => setAllowRuntime((value) => !value)}>
+          {allowRuntime ? <Play size={17} /> : <LockKeyhole size={17} />}
+          {allowRuntime ? 'Runtime capture allowed' : 'Static-first: do not run the project'}
+        </button>
+        <button className="primaryButton" type="button" onClick={onAnalyze}><WandSparkles size={19} />Preview this kit</button>
+      </section>
+      <section className="plainCard">
+        <span className="eyebrow">What happens next</span>
+        <div className="promiseList">
+          {analysis.steps.map((step) => (
+            <div className="promise" key={step.id}>
+              <span>{step.number}</span>
+              <div><strong>{step.title}</strong><p>{step.body}</p></div>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }
 
-function OutputPanel({ activeTab, analysis }) {
+function ProofStep({ analysis }) {
   return (
-    <section className="outputStage card">
-      <div className="outputHeader">
-        <div>
-          <span className="eyebrow">Presentation outputs</span>
-          <h2>Source-grounded assets, not generic AI gloss.</h2>
+    <div className="proofLayout">
+      <section className="plainCard proofIntro">
+        <span className="eyebrow">Preview data</span>
+        <h2>Useful, but honest.</h2>
+        <p>{analysis.repo.summary}</p>
+        <div className="proofStats">
+          <div><strong>{analysis.repo.score}%</strong><span>evidence score</span></div>
+          <div><strong>{analysis.confidence.high}H / {analysis.confidence.medium}M</strong><span>confidence mix</span></div>
+          <div><strong>{analysis.confidence.grounded}/{analysis.confidence.total}</strong><span>claims source-linked</span></div>
         </div>
-        <StatusPill tone="medium">Preview data + CLI bridge</StatusPill>
-      </div>
-      <AnimatePresence mode="wait">
-        {activeTab === 'evidence' && (
-          <motion.div className="evidenceGrid" key="evidence" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
-            {analysis.evidence.map((item) => <EvidenceCard item={item} key={item.id} />)}
-          </motion.div>
-        )}
-        {activeTab === 'architecture' && (
-          <motion.div key="architecture" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
-            <ArchitectureFlow items={analysis.architecture} />
-          </motion.div>
-        )}
-        {activeTab === 'video' && (
-          <motion.div key="video" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
-            <VideoStoryboard scenes={analysis.scenes} />
-          </motion.div>
-        )}
-        {activeTab === 'launch' && (
-          <motion.div className="launchGrid" key="launch" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
-            {analysis.launchKit.map((item) => (
-              <article className="launchCard" key={item.title}>
-                <StatusPill tone={item.state.includes('Connected') ? 'high' : 'medium'}>{item.state}</StatusPill>
-                <h3>{item.title}</h3>
-                <p>{item.body}</p>
-              </article>
-            ))}
-          </motion.div>
-        )}
-        {activeTab === 'codex' && (
-          <motion.div key="codex" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
-            <CodexBridge codex={analysis.codex} />
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </section>
+      </section>
+      <EvidenceList evidence={analysis.evidence} />
+    </div>
   );
 }
 
-function OutputNav({ activeTab, onTabChange }) {
+function ExportStep({ analysis }) {
   return (
-    <aside className="outputNav card" aria-label="RepoGlow output navigation">
-      {outputTabs.map((tab) => {
-        const Icon = tab.icon;
-        return (
-          <button key={tab.id} className={activeTab === tab.id ? 'active' : ''} type="button" onClick={() => onTabChange(tab.id)}>
-            <Icon size={18} />
-            <span>{tab.label}</span>
-            <small>{tab.helper}</small>
-          </button>
-        );
-      })}
-    </aside>
+    <div className="exportLayout">
+      <section className="plainCard exportHero">
+        <span className="eyebrow">Export kit</span>
+        <h2>Write proposed assets locally first.</h2>
+        <p>No overwrite, no surprise AI calls. RepoGlow writes drafts under <code>.repoglow/</code>, then you decide what to keep.</p>
+        <div className="commandStack">
+          <div className="commandBlock"><Terminal size={18} /><code>node scripts/repoglow-cli.mjs export {JSON.stringify(analysis.repo.path)} --package {analysis.repo.package.value} --no-run</code></div>
+          <div className="commandBlock"><Film size={18} /><code>{analysis.remotion.renderCommand}</code></div>
+        </div>
+      </section>
+      <section className="artifactGrid">{analysis.artifacts.map((item) => <ArtifactCard item={item} key={item.id} />)}</section>
+      <section className="bridgeCard">
+        <div>
+          <span className="eyebrow">Codex bridge</span>
+          <h3>Optional local agent pass</h3>
+          <p>Dry-run only unless you add <code>--execute</code>.</p>
+        </div>
+        <CopyButton text={analysis.codex.run.cliCommand}>Copy Codex command</CopyButton>
+      </section>
+      <section className="bridgeCard remotionCard">
+        <div>
+          <span className="eyebrow">Remotion renderer</span>
+          <h3>{analysis.remotion.compositionId}</h3>
+          <p>{analysis.remotion.width}×{analysis.remotion.height}, {analysis.remotion.fps}fps, storyboard-driven.</p>
+        </div>
+        <CopyButton text={analysis.remotion.renderCommand}>Copy render command</CopyButton>
+      </section>
+    </div>
   );
 }
 
@@ -292,123 +196,48 @@ function App() {
   const [outputPackage, setOutputPackage] = useState('overview');
   const [aiBackend, setAiBackend] = useState('codex');
   const [allowRuntime, setAllowRuntime] = useState(false);
-  const [activeTab, setActiveTab] = useState('evidence');
-  const [activeStage, setActiveStage] = useState('intake');
-  const [isGenerating, setIsGenerating] = useState(false);
+  const [activeStep, setActiveStep] = useState('source');
 
-  const analysis = useMemo(
-    () => analyzeRepoGlowProject({ repoPath, outputPackage, aiBackend, allowRuntime }),
-    [repoPath, outputPackage, aiBackend, allowRuntime],
-  );
+  const analysis = useMemo(() => analyzeRepoGlowProject({ repoPath, outputPackage, aiBackend, allowRuntime }), [repoPath, outputPackage, aiBackend, allowRuntime]);
 
-  const activePackage = OUTPUT_PACKAGES.find((item) => item.value === outputPackage) ?? OUTPUT_PACKAGES[0];
-  const activeBackend = AI_BACKENDS.find((item) => item.value === aiBackend) ?? AI_BACKENDS[0];
-
-  function startGeneration() {
-    setIsGenerating(true);
-    setActiveTab(aiBackend === 'codex' ? 'codex' : 'evidence');
-    toast.success('RepoGlow preview kit prepared', {
-      description: aiBackend === 'codex' ? 'Codex bridge command is ready to copy/run locally.' : 'Evidence map and output surfaces are ready as deterministic prototype data.',
-    });
-    window.setTimeout(() => setIsGenerating(false), 850);
+  function previewKit() {
+    setActiveStep('proof');
+    toast.success('Preview ready', { description: 'Next: review proof, then export proposed assets.' });
   }
 
-  function copyBrief() {
-    const brief = `RepoGlow brief\nRepo: ${analysis.repo.path}\nPackage: ${activePackage.label}\nBackend: ${activeBackend.label}\nMode: ${allowRuntime ? 'Try runtime capture' : 'Static-first'}\nCLI: ${analysis.codex.run.cliCommand}\nHonesty: browser preview is deterministic; local CLI bridge handles Codex dry-runs.`;
-    navigator.clipboard?.writeText(brief);
-    toast.success('Run brief copied');
-  }
+  const stepIndex = analysis.steps.findIndex((step) => step.id === activeStep) + 1;
 
   return (
     <main className="appShell">
-      <nav className="topNav" aria-label="RepoGlow navigation">
-        <div className="brandMark"><Sparkles size={18} /> RepoGlow</div>
-        <div className="navBadges">
-          <StatusPill tone="high"><BadgeCheck size={14} /> Local-first</StatusPill>
-          <StatusPill tone="medium"><Terminal size={14} /> Codex bridge</StatusPill>
-          <StatusPill><MonitorCheck size={14} /> Previewable</StatusPill>
-        </div>
+      <nav className="topNav">
+        <div className="brandMark"><Sparkles size={19} />RepoGlow</div>
+        <div className="navActions"><span><BadgeCheck size={15} />Local-first</span><span><Film size={15} />Remotion-ready</span></div>
       </nav>
-
-      <section className="heroStage">
-        <motion.div className="heroCopy card" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}>
-          <span className="eyebrow">Evidence-backed presentation studio</span>
-          <h1>Turn a messy repo into a beautiful, honest launch kit.</h1>
-          <p>
-            RepoGlow maps source evidence, drafts architecture diagrams, prepares HyperFrames storyboards, and hands Codex a safe local prompt — without pretending the prototype already renders magic videos.
-          </p>
-          <div className="heroActions">
-            <button className="primaryButton" type="button" onClick={startGeneration}>
-              <WandSparkles size={18} /> {isGenerating ? 'Preparing kit…' : 'Prepare preview kit'}
-            </button>
-            <button className="secondaryButton" type="button" onClick={copyBrief}>
-              <ClipboardCopy size={18} /> Copy run brief
-            </button>
+      <header className="hero">
+        <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}>
+          <span className="eyebrow">No more dashboard fog</span>
+          <h1>Pick a repo. Get a launch kit.</h1>
+          <p>RepoGlow turns source evidence into a README draft, architecture map, storyboard JSON, optional Codex brief, and a real Remotion render lane.</p>
+          <div className="heroButtons">
+            <button className="primaryButton" type="button" onClick={previewKit}><Search size={19} />Preview current repo</button>
+            <button className="secondaryButton" type="button" onClick={() => setActiveStep('export')}><Rocket size={19} />Preview generated assets</button>
           </div>
         </motion.div>
-
-        <motion.aside className="commandDeck card" initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }}>
-          <div className="sectionTitle">
-            <span><SearchCode size={16} /> Target repo</span>
-            <StatusPill tone="high">{analysis.repo.status}</StatusPill>
-          </div>
-          <label className="repoInputRow">
-            <SearchCode size={18} aria-hidden="true" />
-            <input value={repoPath} onChange={(event) => setRepoPath(event.target.value)} aria-label="Repository path or GitHub URL" />
-          </label>
-          <div className="controlGrid">
-            <label>
-              Output package
-              <FieldSelect value={outputPackage} onValueChange={setOutputPackage} options={OUTPUT_PACKAGES} ariaLabel="Output package" />
-            </label>
-            <label>
-              AI backend
-              <FieldSelect value={aiBackend} onValueChange={setAiBackend} options={AI_BACKENDS} ariaLabel="AI backend" />
-            </label>
-          </div>
-          <button className={`runtimeToggle ${allowRuntime ? 'enabled' : ''}`} type="button" onClick={() => setAllowRuntime((value) => !value)}>
-            {allowRuntime ? <Play size={16} /> : <LockKeyhole size={16} />}
-            {allowRuntime ? 'Runtime capture allowed' : 'Static-first: do not run project'}
-          </button>
-          <div className="miniTerminal">
-            <Terminal size={16} />
-            <code>{analysis.codex.run.cliCommand}</code>
-          </div>
+        <motion.aside className="miniMachine" initial={{ opacity: 0, rotate: 1, y: 18 }} animate={{ opacity: 1, rotate: 0, y: 0 }}>
+          <span>Current job</span>
+          <strong>{analysis.repo.name}</strong>
+          <p>{analysis.repo.package.label} · {analysis.repo.status}</p>
+          <div className="tinyProgress"><i style={{ width: `${Math.max(28, stepIndex * 33)}%` }} /></div>
         </motion.aside>
+      </header>
+      <section className="stepSwitcher" aria-label="RepoGlow workflow steps">
+        {analysis.steps.map((step) => <StepCard key={step.id} step={step} active={activeStep === step.id} onClick={() => setActiveStep(step.id)} />)}
       </section>
-
-      <section className="trustRail" aria-label="RepoGlow trust summary">
-        <TrustMetric icon={Gauge} label="Evidence score" value={`${analysis.repo.score}%`} detail={`${analysis.confidence.grounded}/${analysis.confidence.total} claims source-linked`} tone="high" />
-        <TrustMetric icon={ShieldCheck} label="Confidence mix" value={`${analysis.confidence.high}H / ${analysis.confidence.medium}M / ${analysis.confidence.low}U`} detail="Uncertainty stays visible" tone="medium" />
-        <TrustMetric icon={BrainCircuit} label="Backend" value={activeBackend.label} detail={activeBackend.note} />
-        <TrustMetric icon={Boxes} label="Package" value={activePackage.label} detail={activePackage.description} />
-      </section>
-
-      <section className="studioGrid">
-        <PipelineRail analysis={analysis} activeStage={activeStage} onStageChange={setActiveStage} />
-        <OutputPanel activeTab={activeTab} analysis={analysis} />
-        <OutputNav activeTab={activeTab} onTabChange={setActiveTab} />
-      </section>
-
-      <section className="honestyGrid">
-        <article className="card honestyCard">
-          <div className="sectionTitle">
-            <span><CheckCircle2 size={16} /> Honesty checks</span>
-            <StatusPill tone="high">No fake magic</StatusPill>
-          </div>
-          <div className="honestyList">
-            {analysis.honesty.map((item) => <p key={item}>{item}</p>)}
-          </div>
-        </article>
-        <article className="card risksCard">
-          <div className="sectionTitle">
-            <span><TriangleAlert size={16} /> Useful next additions</span>
-            <StatusPill tone="medium">Known gaps</StatusPill>
-          </div>
-          <div className="honestyList">
-            {analysis.nextActions.map((item) => <p key={item}><ArrowRight size={15} />{item}</p>)}
-          </div>
-        </article>
+      {activeStep === 'source' && <SourceStep analysis={analysis} repoPath={repoPath} setRepoPath={setRepoPath} outputPackage={outputPackage} setOutputPackage={setOutputPackage} aiBackend={aiBackend} setAiBackend={setAiBackend} allowRuntime={allowRuntime} setAllowRuntime={setAllowRuntime} onAnalyze={previewKit} />}
+      {activeStep === 'proof' && <ProofStep analysis={analysis} />}
+      {activeStep === 'export' && <ExportStep analysis={analysis} />}
+      <section className="honestyBar">
+        {analysis.honesty.map((item) => <p key={item}><Check size={16} />{item}</p>)}
       </section>
       <Toaster richColors position="top-right" />
     </main>

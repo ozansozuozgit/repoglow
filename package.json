@@ -1,7 +1,7 @@
 {
   "name": "repoglow",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "bin": {
     "repoglow": "scripts/repoglow-cli.mjs"
@@ -12,17 +12,22 @@
     "test:smoke": "node scripts/test-repoglow-smoke.mjs",
     "repoglow:doctor": "node scripts/repoglow-cli.mjs doctor",
     "repoglow:analyze": "node scripts/repoglow-cli.mjs analyze . --json",
-    "repoglow:codex:dry": "node scripts/repoglow-cli.mjs present . --agent codex --package overview --no-run",
+    "repoglow:export": "node scripts/repoglow-cli.mjs export . --package overview --no-run",
+    "repoglow:codex:dry": "node scripts/repoglow-cli.mjs codex . --agent codex --package overview --no-run",
+    "remotion:still": "remotion still src/remotion/index.jsx RepoGlowLaunch .repoglow/remotion-preview.png --frame=45 --overwrite",
+    "remotion:render": "remotion render src/remotion/index.jsx RepoGlowLaunch .repoglow/repoglow-launch.mp4 --overwrite",
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {
     "@radix-ui/react-select": "^2.2.6",
     "@radix-ui/react-tooltip": "^1.2.8",
+    "@remotion/cli": "^4.0.384",
     "@vitejs/plugin-react": "latest",
     "framer-motion": "^12.40.0",
     "lucide-react": "latest",
     "react": "latest",
     "react-dom": "latest",
+    "remotion": "^4.0.384",
     "sonner": "^2.0.7",
     "vite": "latest"
   }

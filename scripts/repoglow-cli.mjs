@@ -3,10 +3,16 @@ import { access, readdir, readFile, stat, writeFile, mkdir } from 'node:fs/promi
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { analyzeRepoGlowProject, buildCodexRun } from '../src/repoglow.js';
+import {
+  DEFAULT_STORYBOARD,
+  analyzeRepoGlowProject,
+  buildCodexRun,
+  buildExportManifest,
+  buildRemotionRenderCommand,
+} from '../src/repoglow.js';
 
 const DEFAULT_PATH = process.cwd();
-const VALID_COMMANDS = new Set(['doctor', 'analyze', 'present', 'codex']);
+const VALID_COMMANDS = new Set(['doctor', 'analyze', 'present', 'codex', 'export']);
 
 export function parseArgs(argv) {
   const args = [...argv];
@@ -20,12 +26,10 @@ export function parseArgs(argv) {
     execute: false,
     json: false,
     output: '',
-    style: 'dark Linear-style devtool, honest and source-grounded',
+    style: 'simple friendly launch kit, source-grounded, no dashboard slop',
   };
 
-  if (args[0] && !args[0].startsWith('-')) {
-    options.repo = args.shift();
-  }
+  if (args[0] && !args[0].startsWith('-')) options.repo = args.shift();
 
   for (let index = 0; index < args.length; index += 1) {
     const item = args[index];
@@ -79,7 +83,7 @@ async function inspectRepo(repoPath) {
   const readme = await exists(readmePath) ? await readFile(readmePath, 'utf8') : '';
   const entries = await readdir(absolute, { withFileTypes: true }).catch(() => []);
   const visibleEntries = entries
-    .filter((entry) => !['node_modules', '.git', 'dist'].includes(entry.name))
+    .filter((entry) => !['node_modules', '.git', 'dist', '.repoglow'].includes(entry.name))
     .slice(0, 18)
     .map((entry) => ({ name: entry.name, type: entry.isDirectory() ? 'dir' : 'file' }));
 
@@ -129,27 +133,71 @@ export async function buildStaticAnalysis(options) {
   };
 }
 
+function proposedReadme(analysis) {
+  return `# ${analysis.repo.name}\n\n${analysis.repo.summary}\n\n## RepoGlow launch summary\n\n- Package: ${analysis.repo.package.label}\n- Mode: ${analysis.repo.status}\n- Evidence score: ${analysis.repo.score}%\n- Runtime capture: ${analysis.exportManifest.runtimeAllowed ? 'allowed' : 'off by default'}\n\n## Evidence-backed claims\n\n${analysis.evidence.map((item) => `- ${item.claim} (${Math.round(item.confidence * 100)}%, source: ${item.source})`).join('\n')}\n\n## Proposed assets\n\n${analysis.artifacts.map((item) => `- ${item.title}: ${item.plain}`).join('\n')}\n`;
+}
+
+function mermaidDiagram(analysis) {
+  return `flowchart LR\n  A[Choose source] --> B[Static analyzer]\n  B --> C[Evidence ledger]\n  C --> D[Export kit]\n  C --> E[Codex dry-run brief]\n  D --> F[README + diagram]\n  D --> G[Storyboard JSON]\n  G --> H[Remotion render: ${analysis.remotion.compositionId}]\n`;
+}
+
+export async function buildExportKit(options) {
+  const analysis = await buildStaticAnalysis(options);
+  const outputDir = path.resolve(options.output || path.join(analysis.repo.path, '.repoglow'));
+  const manifest = buildExportManifest({
+    repoPath: analysis.repo.path,
+    outputPackage: options.package,
+    aiBackend: options.agent,
+    allowRuntime: options.run,
+  });
+  const codexRun = buildCodexRun({ repoPath: analysis.repo.path, outputPackage: options.package, allowRuntime: options.run, style: options.style });
+  const renderCommand = buildRemotionRenderCommand({ outputDir: '.repoglow' });
+
+  await mkdir(outputDir, { recursive: true });
+  const writes = {
+    'analysis.json': analysis,
+    'evidence.json': analysis.evidence,
+    'storyboard.json': DEFAULT_STORYBOARD,
+    'export-manifest.json': manifest,
+    'README.proposed.md': proposedReadme(analysis),
+    'diagram.mmd': mermaidDiagram(analysis),
+    'codex-brief.txt': `${codexRun.cliCommand}\n\n${codexRun.prompt}\n`,
+    'remotion-render-command.txt': `${renderCommand}\n`,
+  };
+
+  await Promise.all(Object.entries(writes).map(([name, value]) => {
+    const content = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+    return writeFile(path.join(outputDir, name), content);
+  }));
+
+  return {
+    ok: true,
+    outputDir,
+    files: Object.keys(writes).map((name) => path.join(outputDir, name)),
+    note: 'All files are proposed artifacts. Nothing was applied to the target project outside .repoglow/.',
+  };
+}
+
 function printHelp() {
   console.log(`RepoGlow CLI bridge
 
 Usage:
   node scripts/repoglow-cli.mjs doctor
   node scripts/repoglow-cli.mjs analyze <repo> --json
-  node scripts/repoglow-cli.mjs present <repo> --agent codex --package overview --no-run
+  node scripts/repoglow-cli.mjs export <repo> --package overview --no-run
   node scripts/repoglow-cli.mjs codex <repo> --package launch --execute
 
 Safety:
   Codex execution is dry-run by default. Add --execute to actually spawn codex exec.
-  Runtime capture is off by default. Add --run only when the target project can be run safely.`);
+  Runtime capture is off by default. Add --run only when the target project can be run safely.
+  Export writes proposed assets under .repoglow/ unless --output is provided.`);
 }
 
 async function runCodex(options) {
   const codex = findCodex();
   const run = buildCodexRun({ repoPath: options.repo, outputPackage: options.package, allowRuntime: options.run, style: options.style });
 
-  if (!codex.ok) {
-    throw new Error(`Codex CLI unavailable: ${codex.error}`);
-  }
+  if (!codex.ok) throw new Error(`Codex CLI unavailable: ${codex.error}`);
 
   if (!options.execute) {
     return {
@@ -188,13 +236,7 @@ async function main() {
   if (options.command === 'doctor') {
     const codex = findCodex();
     const cwdStat = await stat(process.cwd());
-    const result = {
-      ok: codex.ok && cwdStat.isDirectory(),
-      codex,
-      node: process.version,
-      cwd: process.cwd(),
-      dryRunDefault: true,
-    };
+    const result = { ok: codex.ok && cwdStat.isDirectory(), codex, node: process.version, cwd: process.cwd(), dryRunDefault: true };
     console.log(JSON.stringify(result, null, 2));
     process.exitCode = result.ok ? 0 : 1;
     return;
@@ -202,6 +244,12 @@ async function main() {
 
   if (options.command === 'codex' || options.command === 'present') {
     const result = await runCodex(options);
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+
+  if (options.command === 'export') {
+    const result = await buildExportKit(options);
     console.log(JSON.stringify(result, null, 2));
     return;
   }
