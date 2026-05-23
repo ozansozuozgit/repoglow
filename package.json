@@ -1,0 +1,29 @@
+{
+  "name": "repoglow",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "bin": {
+    "repoglow": "scripts/repoglow-cli.mjs"
+  },
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "test:smoke": "node scripts/test-repoglow-smoke.mjs",
+    "repoglow:doctor": "node scripts/repoglow-cli.mjs doctor",
+    "repoglow:analyze": "node scripts/repoglow-cli.mjs analyze . --json",
+    "repoglow:codex:dry": "node scripts/repoglow-cli.mjs present . --agent codex --package overview --no-run",
+    "preview": "vite preview --host 0.0.0.0"
+  },
+  "dependencies": {
+    "@radix-ui/react-select": "^2.2.6",
+    "@radix-ui/react-tooltip": "^1.2.8",
+    "@vitejs/plugin-react": "latest",
+    "framer-motion": "^12.40.0",
+    "lucide-react": "latest",
+    "react": "latest",
+    "react-dom": "latest",
+    "sonner": "^2.0.7",
+    "vite": "latest"
+  }
+}
