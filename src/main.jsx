@@ -196,35 +196,73 @@ function ProofStep({ analysis }) {
   );
 }
 
+function shellQuote(value) {
+  return `'${String(value).replaceAll("'", "'\\''")}'`;
+}
+
+function CommandLine({ icon: Icon = Terminal, label, command }) {
+  return (
+    <div className="commandLine">
+      <div><Icon size={17} /><strong>{label}</strong></div>
+      <code>{command}</code>
+      <CopyButton text={command} className="miniCopy">Copy</CopyButton>
+    </div>
+  );
+}
+
 function ExportStep({ analysis }) {
+  const repo = analysis.repo.path;
+  const outputDir = `${repo}/.repoglow`;
+  const exportCommand = `node scripts/repoglow-cli.mjs export ${JSON.stringify(repo)} --package ${analysis.repo.package.value} --no-run`;
+  const reviewReadme = `open ${shellQuote(`${outputDir}/README.proposed.md`)}`;
+  const reviewLaunch = `open ${shellQuote(`${outputDir}/launch-copy.md`)}`;
+  const codexDryRun = analysis.codex.run.cliCommand;
+  const codexExecute = `${analysis.codex.run.cliCommand} --execute`;
+  const renderStill = `bash ${shellQuote(`${outputDir}/remotion-render-command.txt`)}`;
+  const openPoster = `open ${shellQuote(`${outputDir}/remotion-preview.png`)}`;
+  const openSceneFrame = `open ${shellQuote(`${outputDir}/remotion-preview-scenes.png`)}`;
+  const renderVideo = `cd /Users/ozansozuoz/programming-files/repoglow && PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npx remotion render src/remotion/index.jsx RepoGlowLaunch ${shellQuote(`${outputDir}/repoglow-launch.mp4`)} --props=${shellQuote(`${outputDir}/remotion-props.json`)}`;
+  const studio = `cd /Users/ozansozuoz/programming-files/repoglow && PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npx remotion studio src/remotion/index.jsx --props=${shellQuote(`${outputDir}/remotion-props.json`)}`;
+
   return (
     <div className="exportLayout">
       <section className="plainCard exportHero">
-        <span className="eyebrow">Export kit</span>
-        <h2>Write proposed assets locally first.</h2>
-        <p>No overwrite, no surprise AI calls. RepoGlow writes drafts under <code>.repoglow/</code>, then you decide what to keep. The product shape is an npm CLI first, with this browser UI as the friendly preview/editor.</p>
+        <span className="eyebrow">Step 3 · exact commands</span>
+        <h2>Run it from terminal. Then open the files.</h2>
+        <p>The browser explains the flow; the CLI writes the actual kit. Remotion lives in the RepoGlow repo, but it reads <code>remotion-props.json</code> from your target repo and writes previews back into <code>.repoglow/</code>.</p>
+        <div className="howToGrid">
+          <article><span>1</span><strong>Export local drafts</strong><p>Creates README, launch copy, evidence, storyboard, props, and the render command.</p></article>
+          <article><span>2</span><strong>Review the copy</strong><p>Open the README and launch copy before running any agent rewrite.</p></article>
+          <article><span>3</span><strong>Optional Codex</strong><p>Dry-run first. Only add <code>--execute</code> if the prompt looks right.</p></article>
+          <article><span>4</span><strong>Render Remotion</strong><p>Run the generated shell command, then open the PNG previews.</p></article>
+        </div>
+      </section>
+
+      <section className="plainCard commandGuide">
+        <span className="eyebrow">Copy/paste flow</span>
+        <CommandLine label="1 · export" command={exportCommand} />
+        <CommandLine icon={FileText} label="2 · open README" command={reviewReadme} />
+        <CommandLine icon={Rocket} label="3 · open launch copy" command={reviewLaunch} />
+        <CommandLine label="4a · Codex dry-run" command={codexDryRun} />
+        <CommandLine label="4b · Execute Codex after review" command={codexExecute} />
+        <CommandLine icon={Film} label="5 · render Remotion still" command={renderStill} />
+        <CommandLine icon={Film} label="6 · open poster frame" command={openPoster} />
+        <CommandLine icon={Film} label="7 · open scene-card frame" command={openSceneFrame} />
+      </section>
+
+      <section className="plainCard remotionExplainer">
+        <span className="eyebrow">Where is Remotion?</span>
+        <h3>Renderer here, generated assets there.</h3>
+        <p><strong>Renderer code:</strong> <code>/Users/ozansozuoz/programming-files/repoglow/src/remotion/</code></p>
+        <p><strong>Your generated props:</strong> <code>{outputDir}/remotion-props.json</code></p>
+        <p><strong>Your preview images:</strong> <code>{outputDir}/remotion-preview.png</code> and <code>{outputDir}/remotion-preview-scenes.png</code></p>
         <div className="commandStack">
-          <div className="commandBlock"><Terminal size={18} /><code>node scripts/repoglow-cli.mjs export {JSON.stringify(analysis.repo.path)} --package {analysis.repo.package.value} --no-run</code></div>
-          <div className="commandBlock"><Film size={18} /><code>{analysis.remotion.renderCommand}</code></div>
+          <CommandLine icon={Play} label="interactive studio" command={studio} />
+          <CommandLine icon={Film} label="full MP4 render" command={renderVideo} />
         </div>
       </section>
+
       <section className="artifactGrid">{analysis.artifacts.map((item) => <ArtifactCard item={item} key={item.id} />)}</section>
-      <section className="bridgeCard">
-        <div>
-          <span className="eyebrow">Codex bridge</span>
-          <h3>Optional local agent pass</h3>
-          <p>Dry-run only unless you add <code>--execute</code>.</p>
-        </div>
-        <CopyButton text={analysis.codex.run.cliCommand}>Copy Codex command</CopyButton>
-      </section>
-      <section className="bridgeCard remotionCard">
-        <div>
-          <span className="eyebrow">Remotion renderer</span>
-          <h3>{analysis.remotion.compositionId}</h3>
-          <p>{analysis.remotion.width}×{analysis.remotion.height}, {analysis.remotion.fps}fps, storyboard-driven.</p>
-        </div>
-        <CopyButton text={analysis.remotion.renderCommand}>Copy render command</CopyButton>
-      </section>
     </div>
   );
 }
