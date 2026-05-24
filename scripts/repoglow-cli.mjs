@@ -59,7 +59,7 @@ async function walkRepo(root, { maxFiles = 220, maxDepth = 5 } = {}) {
   return files;
 }
 
-function buildRepoEvidence(inspected) {
+function buildRepoEvidence(inspected, understand = { available: false }) {
   const evidence = [
     {
       id: 'repo-source',
@@ -117,6 +117,25 @@ function buildRepoEvidence(inspected) {
       source: inspected.selectedFiles.map((file) => file.path).join(', '),
       detail: 'Focus paths are optional hints. The selected repo folder is still the main source.',
     });
+  }
+
+  if (understand.available) {
+    evidence.push({
+      id: 'understand-anything-context',
+      claim: 'Understand-Anything evidence was detected and used as backstage repo understanding.',
+      confidence: 0.84,
+      source: understand.sourceFiles.join(', '),
+      detail: `Detected ${understand.context.entryPointCount} entry points, ${understand.context.fileCount} source paths, and ${understand.candidateFocusFiles.length} candidate focus files.`,
+    });
+    if (understand.graph?.missingFilePaths?.length) {
+      evidence.push({
+        id: 'understand-anything-path-warnings',
+        claim: 'Some graph-derived file paths did not exist and were excluded from public/focus evidence.',
+        confidence: 0.88,
+        source: understand.graph.source || '.understand-anything/',
+        detail: understand.graph.missingFilePaths.slice(0, 6).join(', '),
+      });
+    }
   }
 
   evidence.push({
@@ -216,6 +235,169 @@ function firstMatch(text, patterns) {
   return '';
 }
 
+
+function toArray(value) {
+  return Array.isArray(value) ? value : [];
+}
+
+function uniqueBy(items, keyFn) {
+  const seen = new Set();
+  const result = [];
+  for (const item of items) {
+    const key = keyFn(item);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    result.push(item);
+  }
+  return result;
+}
+
+function routeClusterName(filePath) {
+  const parts = String(filePath ?? '').split('/').filter(Boolean);
+  const apiIndex = parts.indexOf('api');
+  if (apiIndex >= 0 && parts[apiIndex + 1]) return parts[apiIndex + 1].replaceAll('-', ' ');
+  const srcIndex = parts.indexOf('src');
+  if (srcIndex >= 0 && parts[srcIndex + 1]) return parts[srcIndex + 1].replaceAll('-', ' ');
+  return parts[0]?.replaceAll('-', ' ') || 'project surface';
+}
+
+async function fileExistsUnder(root, relativePath) {
+  if (!relativePath || path.isAbsolute(relativePath) || relativePath.includes('..')) return false;
+  const info = await stat(path.join(root, relativePath)).catch(() => null);
+  return Boolean(info?.isFile() || info?.isDirectory());
+}
+
+function summarizeEntryPointClusters(entryPoints = []) {
+  const byFile = new Map();
+  for (const entry of toArray(entryPoints)) {
+    const file = entry?.file;
+    if (!file) continue;
+    const cluster = byFile.get(file) ?? {
+      file,
+      name: routeClusterName(file),
+      count: 0,
+      types: [],
+      descriptions: [],
+    };
+    cluster.count += 1;
+    if (entry.type && !cluster.types.includes(entry.type)) cluster.types.push(entry.type);
+    if (entry.description && !cluster.descriptions.includes(entry.description)) cluster.descriptions.push(entry.description);
+    byFile.set(file, cluster);
+  }
+  return [...byFile.values()].sort((a, b) => b.count - a.count || a.file.localeCompare(b.file)).slice(0, 18);
+}
+
+async function summarizeUnderstandGraph(root, graph, source) {
+  if (!graph) {
+    return { available: false, source: '', domains: [], flows: [], validFilePaths: [], missingFilePaths: [] };
+  }
+
+  const nodes = toArray(graph.nodes);
+  const domains = nodes
+    .filter((node) => node?.type === 'domain')
+    .map((node) => ({ id: node.id, name: node.name, summary: node.summary, tags: toArray(node.tags).slice(0, 6), complexity: node.complexity }))
+    .slice(0, 12);
+  const flows = nodes
+    .filter((node) => node?.type === 'flow')
+    .map((node) => ({ id: node.id, name: node.name, summary: node.summary, entryPoint: node.domainMeta?.entryPoint, entryType: node.domainMeta?.entryType }))
+    .slice(0, 18);
+  const filePaths = [...new Set(nodes.map((node) => node?.filePath).filter(Boolean))];
+  const validFilePaths = [];
+  const missingFilePaths = [];
+  for (const filePath of filePaths) {
+    if (await fileExistsUnder(root, filePath)) validFilePaths.push(filePath);
+    else missingFilePaths.push(filePath);
+  }
+
+  return {
+    available: true,
+    source,
+    nodeCount: nodes.length,
+    edgeCount: toArray(graph.edges).length,
+    domains,
+    flows,
+    validFilePaths,
+    missingFilePaths,
+  };
+}
+
+export async function buildUnderstandEvidence(repoRoot) {
+  const root = path.resolve(repoRoot);
+  const uaRoot = path.join(root, '.understand-anything');
+  const contextPath = path.join(uaRoot, 'intermediate', 'domain-context.json');
+  const domainGraphPath = path.join(uaRoot, 'domain-graph.json');
+  const knowledgeGraphPath = path.join(uaRoot, 'knowledge-graph.json');
+  const context = await readJsonIfPresent(contextPath);
+  const domainGraph = await readJsonIfPresent(domainGraphPath);
+  const knowledgeGraph = await readJsonIfPresent(knowledgeGraphPath);
+  const graphSource = domainGraph ? '.understand-anything/domain-graph.json' : knowledgeGraph ? '.understand-anything/knowledge-graph.json' : '';
+  const graph = await summarizeUnderstandGraph(root, domainGraph ?? knowledgeGraph, graphSource);
+
+  if (!context && !graph.available) {
+    return {
+      available: false,
+      sourceFiles: [],
+      context: { fileCount: 0, entryPointCount: 0, signatureCount: 0, metadataKeys: [] },
+      entryPointClusters: [],
+      candidateFocusFiles: [],
+      graph,
+      warnings: ['No Understand-Anything domain context or graph found.'],
+    };
+  }
+
+  const entryPoints = toArray(context?.entryPoints);
+  const fileTree = toArray(context?.fileTree);
+  const fileSignatures = toArray(context?.fileSignatures);
+  const entryPointClusters = summarizeEntryPointClusters(entryPoints);
+  const signatureFiles = fileSignatures.map((item) => item?.file).filter(Boolean);
+  const candidateFocusFiles = uniqueBy([
+    ...entryPointClusters.map((cluster) => ({
+      path: cluster.file,
+      kind: 'understand focus',
+      signal: `Understand-Anything found ${cluster.count} ${cluster.types.join('/')} entry point${cluster.count === 1 ? '' : 's'} here.`,
+      confidence: 0.84,
+    })),
+    ...graph.validFilePaths.map((filePath) => ({
+      path: filePath,
+      kind: 'understand focus',
+      signal: 'Validated file path referenced by the Understand-Anything graph.',
+      confidence: 0.82,
+    })),
+    ...signatureFiles.slice(0, 12).map((filePath) => ({
+      path: filePath,
+      kind: 'understand focus',
+      signal: 'File signature selected by Understand-Anything preprocessing.',
+      confidence: 0.74,
+    })),
+  ], (file) => file.path).slice(0, 24);
+
+  const sourceFiles = [
+    context ? '.understand-anything/intermediate/domain-context.json' : null,
+    domainGraph ? '.understand-anything/domain-graph.json' : null,
+    knowledgeGraph ? '.understand-anything/knowledge-graph.json' : null,
+  ].filter(Boolean);
+  const warnings = [];
+  if (graph.missingFilePaths.length) {
+    warnings.push(`${graph.missingFilePaths.length} graph file path${graph.missingFilePaths.length === 1 ? '' : 's'} did not exist in the repo and were kept out of focus-file evidence.`);
+  }
+  if (context && entryPoints.length === 0) warnings.push('Domain context exists but no entry points were detected.');
+
+  return {
+    available: true,
+    sourceFiles,
+    context: {
+      fileCount: fileTree.length,
+      entryPointCount: entryPoints.length,
+      signatureCount: fileSignatures.length,
+      metadataKeys: Object.keys(context?.metadata ?? {}),
+    },
+    entryPointClusters,
+    candidateFocusFiles,
+    graph,
+    warnings,
+  };
+}
+
 async function inspectRepo(repoPath, includeFiles = []) {
   const absolute = path.resolve(repoPath);
   const packageJson = await readJsonIfPresent(path.join(absolute, 'package.json'));
@@ -281,9 +463,11 @@ export async function buildStaticAnalysis(options) {
     allowRuntime: options.run,
     includedFiles: inspected.selectedFiles,
   });
-  const repoEvidence = buildRepoEvidence(inspected);
+  const understand = await buildUnderstandEvidence(inspected.absolute);
+  const repoEvidence = buildRepoEvidence(inspected, understand);
   const importantFiles = [
     ...inspected.selectedFiles,
+    ...understand.candidateFocusFiles,
     ...inspected.scannedFiles.filter((file) => IMPORTANT_FILE_RE.test(file.path)).slice(0, 24),
     ...inspected.visibleEntries.slice(0, 8).map((entry) => ({
       path: entry.name,
@@ -310,6 +494,7 @@ export async function buildStaticAnalysis(options) {
     evidence: repoEvidence,
     confidence: confidenceStats(repoEvidence),
     staticInspection: inspected,
+    understand,
   };
 }
 
@@ -459,13 +644,14 @@ function buildRemotionFramesCommand({ rendererRoot, outputDir, propsFile, compos
 }
 
 function viewResultsGuide({ outputDir, videoCommand }) {
-  return `# View the RepoGlow result\n\nEverything is in:\n\n\`${outputDir}\`\n\n## Fastest path\n\n\`\`\`bash\ncd ${cliShellQuote(outputDir)}\nbash open-results.sh\n\`\`\`\n\n## Read the actual package\n\n\`\`\`bash\nopen ${cliShellQuote(path.join(outputDir, 'README.proposed.md'))}\nopen ${cliShellQuote(path.join(outputDir, 'launch-copy.md'))}\nopen ${cliShellQuote(path.join(outputDir, 'storyboard.json'))}\n\`\`\`\n\n## Render or re-render previews\n\n\`\`\`bash\nbash ${cliShellQuote(path.join(outputDir, 'remotion-render-frames-command.txt'))}\n\`\`\`\n\n## Render the MP4\n\n\`\`\`bash\n${videoCommand}\n\`\`\`\n\nThen open:\n\n\`\`\`bash\nopen ${cliShellQuote(path.join(outputDir, 'launch-video.mp4'))}\n\`\`\`\n\n## What changed in the newer generator\n\nThe README and video are now product-story first. Public copy should explain the user moment and the simple loop. Source paths, confidence, and uncertainty stay in \`analysis.json\` / \`evidence.json\` instead of cluttering the README or video.\n`;
+  return `# View the RepoGlow result\n\nEverything is in:\n\n\`${outputDir}\`\n\n## Fastest path\n\n\`\`\`bash\ncd ${cliShellQuote(outputDir)}\nbash open-results.sh\n\`\`\`\n\n## Read the actual package\n\n\`\`\`bash\nopen ${cliShellQuote(path.join(outputDir, 'README.proposed.md'))}\nopen ${cliShellQuote(path.join(outputDir, 'launch-copy.md'))}\nopen ${cliShellQuote(path.join(outputDir, 'understand-evidence.json'))}\nopen ${cliShellQuote(path.join(outputDir, 'storyboard.json'))}\n\`\`\`\n\n## Render or re-render previews\n\n\`\`\`bash\nbash ${cliShellQuote(path.join(outputDir, 'remotion-render-frames-command.txt'))}\n\`\`\`\n\n## Render the MP4\n\n\`\`\`bash\n${videoCommand}\n\`\`\`\n\nThen open:\n\n\`\`\`bash\nopen ${cliShellQuote(path.join(outputDir, 'launch-video.mp4'))}\n\`\`\`\n\n## What changed in the newer generator\n\nThe README and video are now product-story first. Public copy should explain the user moment and the simple loop. Source paths, confidence, and uncertainty stay in \`analysis.json\` / \`evidence.json\` instead of cluttering the README or video.\n`;
 }
 
 function openResultsScript(outputDir) {
   const files = [
     'README.proposed.md',
     'launch-copy.md',
+    'understand-evidence.json',
     'storyboard.json',
     'remotion-preview.png',
     'remotion-brief.png',
@@ -504,6 +690,7 @@ export async function buildExportKit(options) {
   const writes = {
     'analysis.json': analysis,
     'evidence.json': analysis.evidence,
+    'understand-evidence.json': analysis.understand,
     'storyboard.json': storyboard,
     'remotion-props.json': remotionProps,
     'export-manifest.json': manifest,

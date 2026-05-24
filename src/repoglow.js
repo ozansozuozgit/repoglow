@@ -209,6 +209,7 @@ export function buildExportManifest({ repoPath, outputPackage, aiBackend, allowR
     files: [
       '.repoglow/analysis.json',
       '.repoglow/evidence.json',
+      '.repoglow/understand-evidence.json',
       '.repoglow/README.proposed.md',
       '.repoglow/launch-copy.md',
       '.repoglow/diagram.mmd',

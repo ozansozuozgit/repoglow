@@ -1,5 +1,5 @@
 # RepoGlow
-RepoGlow is a local-first presentation studio for codebases. You point it at a repo folder, and it writes proposed launch/presentation assets under `.repoglow/`: README draft, evidence ledger, architecture diagram, storyboard JSON, Codex brief, and Remotion render command.
+RepoGlow is a local-first presentation studio for codebases. You point it at a repo folder, and it writes proposed launch/presentation assets under `.repoglow/`: README draft, evidence ledger, optional Understand-Anything evidence summary, architecture diagram, storyboard JSON, Codex brief, and Remotion render command.
 The main input is the whole repo folder. Advanced focus files are optional hints, not a separate required step.
 ## How it works
 1. Choose a source repo folder, for example `~/programming-files/my-app`.
@@ -7,6 +7,7 @@ The main input is the whole repo folder. Advanced focus files are optional hints
 3. Review the generated drafts in `.repoglow/`.
 4. Optionally run Codex with `--execute` if you want an AI pass to enrich/rewrite the drafts.
 5. Optionally render the exported storyboard through Remotion.
+If the target repo already contains `.understand-anything/intermediate/domain-context.json`, `.understand-anything/domain-graph.json`, or `.understand-anything/knowledge-graph.json`, RepoGlow imports those as backstage evidence. It uses them to improve focus-file selection and writes `understand-evidence.json`; it does not put graph jargon into the public README/video.
 ## The basic command
 ```bash
 PATH=/opt/homebrew/bin:/usr/local/bin:$PATH node scripts/repoglow-cli.mjs export "/path/to/another/repo" --package full --no-run
@@ -39,6 +40,7 @@ The repo is package-shaped now (`bin.repoglow` exists), but do not optimize publ
 - Whole-folder static scan with dependency/build folders ignored
 - Human-readable CLI output by default; add `--json` for machine-readable output
 - Proposed asset export under `.repoglow/`
+- Optional Understand-Anything import for backstage repo understanding and validated focus-file hints
 - Advanced `--include` focus hints for specific files/folders
 - Dry-run-first Codex integration; `--execute` is required before spawning Codex
 - Remotion composition that renders `RepoGlowLaunch` from storyboard data
@@ -70,6 +72,7 @@ PATH=/opt/homebrew/bin:/usr/local/bin:$PATH node scripts/repoglow-cli.mjs export
 This writes proposed files under `.repoglow/`, including:
 - `analysis.json`
 - `evidence.json`
+- `understand-evidence.json`
 - `README.proposed.md`
 - `diagram.mmd`
 - `storyboard.json`
@@ -89,4 +92,4 @@ PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npm run remotion:render
 For another repo, use that repo's generated `.repoglow/remotion-render-command.txt`. It passes the exported storyboard props into the RepoGlow Remotion composition and writes `remotion-preview.png` next to the other artifacts.
 Remotion is an output lane, not the whole app. RepoGlow remains the planning/editor cockpit; Remotion turns exported storyboard data into real video assets.
 ## Current prototype boundary
-The CLI now scans a whole local folder recursively, ignoring obvious dependency/build output directories. It is still a shallow static analyzer: it records file paths, manifests, README presence, scripts, and source-file signals, but it does not yet deeply parse ASTs, run the app, inspect screenshots, or generate polished final copy. Runtime capture is off by default, and AI execution is never automatic.
+The CLI now scans a whole local folder recursively, ignoring obvious dependency/build output directories. It is still a shallow static analyzer: it records file paths, manifests, README presence, scripts, and source-file signals. If Understand-Anything artifacts are present, RepoGlow imports them as optional evidence and validates graph-derived file paths before using them as focus hints. It does not yet run a full AST pipeline, run the app, inspect screenshots, or generate polished final copy. Runtime capture is off by default, and AI execution is never automatic.
