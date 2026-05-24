@@ -194,6 +194,28 @@ async function readJsonIfPresent(filePath) {
   return JSON.parse(await readFile(filePath, 'utf8'));
 }
 
+async function readTextIfPresent(filePath, maxChars = 12000) {
+  if (!(await exists(filePath))) return '';
+  const text = await readFile(filePath, 'utf8');
+  return text.slice(0, maxChars);
+}
+
+function compactText(text) {
+  return String(text ?? '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function firstMatch(text, patterns) {
+  for (const pattern of patterns) {
+    const match = text.match(pattern);
+    if (match?.[1]) return match[1].trim();
+  }
+  return '';
+}
+
 async function inspectRepo(repoPath, includeFiles = []) {
   const absolute = path.resolve(repoPath);
   const packageJson = await readJsonIfPresent(path.join(absolute, 'package.json'));
@@ -217,6 +239,23 @@ async function inspectRepo(repoPath, includeFiles = []) {
       size: info?.size,
     };
   }));
+  const candidateNarrativePaths = [
+    'README.md',
+    'docs/BUSINESS_PLAYBOOK.md',
+    'docs/PRODUCT.md',
+    'docs/STRATEGY.md',
+    'src/app/landing/page.tsx',
+    ...selectedFiles.map((file) => file.path),
+  ];
+  const uniqueNarrativePaths = [...new Set(candidateNarrativePaths)];
+  const narrativeSources = [];
+  for (const relative of uniqueNarrativePaths) {
+    const fullPath = path.resolve(absolute, relative);
+    const info = await stat(fullPath).catch(() => null);
+    if (!info?.isFile() || info.size > 240_000) continue;
+    const text = await readTextIfPresent(fullPath, 20000);
+    if (text.trim()) narrativeSources.push({ path: relative, text });
+  }
 
   return {
     absolute,
@@ -229,6 +268,7 @@ async function inspectRepo(repoPath, includeFiles = []) {
     visibleEntries,
     scannedFiles,
     selectedFiles,
+    narrativeSources,
   };
 }
 
@@ -273,21 +313,167 @@ export async function buildStaticAnalysis(options) {
   };
 }
 
-function proposedReadme(analysis) {
-  const focus = analysis.exportManifest.includedFiles.length
-    ? analysis.exportManifest.includedFiles.map((file) => `- ${file}`).join('\n')
-    : '- None. RepoGlow used the whole folder as the source.';
-  const strongestClaims = analysis.evidence
-    .filter((item) => item.confidence >= 0.74)
-    .slice(0, 4)
-    .map((item) => `- ${item.claim}`)
-    .join('\n');
+function inferNarrative(analysis) {
+  const repoName = analysis.repo.name;
+  const packageName = analysis.repo.packageName || repoName;
+  const sourceText = compactText((analysis.staticInspection?.narrativeSources ?? []).map((source) => `${source.path}: ${source.text}`).join('\n'));
+  const lower = sourceText.toLowerCase();
+  const isUpright = /upright/.test(`${repoName} ${packageName}`.toLowerCase()) || /30-second morning briefing|3-action queue|pr rot/.test(lower);
 
-  return `# ${analysis.repo.name}\n\n${analysis.repo.name} was scanned as a whole repo folder and packaged into a draft launch kit. Treat this as a starting point: useful for positioning, README structure, diagrams, and video/storyboard ideas, but not a replacement for a human product edit.\n\n## One-minute summary\n\n${analysis.repo.summary}\n\n## What RepoGlow generated\n\n- A cleaner README draft\n- An evidence ledger for checking claims\n- A Mermaid diagram\n- A storyboard JSON file\n- A Remotion props file and render command\n- A dry-run Codex brief\n\n## Best supported claims\n\n${strongestClaims || '- No high-confidence claims were found in the static scan.'}\n\n## Advanced focus paths\n\n${focus}\n\n## What this is based on\n\nRepoGlow looked at the local folder, package metadata, README text, detected source files, and the selected package mode. Detailed sources and confidence scores are in \`.repoglow/evidence.json\` and \`.repoglow/analysis.json\`.\n\n## Caveat\n\nRuntime capture was ${analysis.exportManifest.runtimeAllowed ? 'allowed' : 'off'}, so this draft should not claim screenshots, live UI behavior, or app performance unless another verification pass confirms them.\n`;
+  if (isUpright) {
+    return {
+      projectName: 'Upright',
+      oneLiner: 'A calm 30-second morning briefing and three-action queue for engineering teams.',
+      audience: 'engineers and team leads who start the day with too many tabs, pings, stale PRs, and unclear next moves',
+      problem: 'Every morning starts with a quiet tax: checking Slack, GitHub, calendar, tickets, incidents, and email just to decide what matters first.',
+      promise: 'Upright turns that scattered context into one short brief, three useful actions, and a realistic focus block.',
+      primaryLoop: ['Read the morning brief', 'Handle the three actions that unblock the team', 'Protect the next focus block', 'Send a cleaner status update'],
+      demoActions: ['Review the PR that has waited 16 hours', 'Answer the blocker thread before standup', 'Update the stale ticket before it surprises the team'],
+      avoid: ['generic dashboard', 'manager analytics first', 'integration hub', 'all-in-one workspace'],
+      cta: 'Start the day knowing what needs you.',
+      mood: 'quiet, practical, human, non-dashboard',
+    };
+  }
+
+  const readmeTitle = firstMatch(sourceText, [/#\s+([^#\n]{3,90})/, /name["']?\s*[:=]\s*["']([^"']{3,80})/i]);
+  const oneLine = firstMatch(sourceText, [/>\s*([^\n]{24,180})/, /description["']?\s*[:=]\s*["']([^"']{24,180})/i, /\*\*([^*]{24,180})\*\*/]);
+  const actionWord = /calendar|slack|github|pull request|ticket|incident|email|notion|sentry/.test(lower)
+    ? 'turns scattered work signals into a clearer next step'
+    : 'turns the repo into something people can understand quickly';
+
+  return {
+    projectName: readmeTitle || repoName,
+    oneLiner: oneLine || `${repoName} ${actionWord}.`,
+    audience: 'people trying to understand, evaluate, or use this project quickly',
+    problem: 'The hard part is not finding files. It is understanding what the project is for, what matters first, and why someone should care.',
+    promise: `${repoName} gives that story a cleaner entry point: purpose, flow, proof, and next action.`,
+    primaryLoop: ['Understand the promise', 'See the main workflow', 'Check the proof', 'Try the smallest useful path'],
+    demoActions: ['Open the main experience', 'Follow the first useful workflow', 'Review the generated proof before adopting the copy'],
+    avoid: ['generic feature list', 'tech-stack first explanation', 'uncited product claims'],
+    cta: 'Open the project with a clear next step.',
+    mood: 'clear, practical, source-grounded',
+  };
 }
 
-function mermaidDiagram(analysis) {
-  return `flowchart LR\n  A[Choose source] --> B[Static analyzer]\n  B --> C[Evidence ledger]\n  C --> D[Export kit]\n  C --> E[Codex dry-run brief]\n  D --> F[README + diagram]\n  D --> G[Storyboard JSON]\n  G --> H[Remotion render: ${analysis.remotion.compositionId}]\n`;
+function narrativeStoryboard(narrative) {
+  return {
+    title: narrative.projectName,
+    subtitle: narrative.oneLiner,
+    durationSeconds: 30,
+    mood: narrative.mood,
+    cta: narrative.cta,
+    demoActions: narrative.demoActions,
+    scenes: [
+      {
+        id: 'problem',
+        title: 'The moment it solves',
+        seconds: 7,
+        visual: narrative.problem,
+        proof: `Audience: ${narrative.audience}`,
+        confidence: 'High',
+      },
+      {
+        id: 'product',
+        title: 'The simple promise',
+        seconds: 8,
+        visual: narrative.promise,
+        proof: narrative.oneLiner,
+        confidence: 'High',
+      },
+      {
+        id: 'loop',
+        title: 'The useful loop',
+        seconds: 9,
+        visual: narrative.primaryLoop.join(' → '),
+        proof: narrative.demoActions.join('; '),
+        confidence: 'Medium',
+      },
+      {
+        id: 'cta',
+        title: narrative.cta,
+        seconds: 6,
+        visual: `Not ${narrative.avoid.slice(0, 2).join(', ')}. Just the next step made obvious.`,
+        proof: 'Public copy stays human; evidence stays in the evidence files.',
+        confidence: 'High',
+      },
+    ],
+  };
+}
+
+function proposedReadme(analysis, narrative = inferNarrative(analysis)) {
+  const hasDev = Object.prototype.hasOwnProperty.call(analysis.repo.scripts ?? {}, 'dev');
+  const hasBuild = Object.prototype.hasOwnProperty.call(analysis.repo.scripts ?? {}, 'build');
+  const hasTest = Object.prototype.hasOwnProperty.call(analysis.repo.scripts ?? {}, 'test');
+  const hasTypecheck = Object.prototype.hasOwnProperty.call(analysis.repo.scripts ?? {}, 'typecheck');
+  const setup = [
+    '```bash',
+    'npm install',
+    hasDev ? 'npm run dev' : '# run the project with the repo\'s documented start command',
+    '```',
+  ].join('\n');
+  const checks = [
+    hasTypecheck ? 'npm run typecheck' : null,
+    hasTest ? 'npm test -- --run' : null,
+    hasBuild ? 'npm run build' : null,
+  ].filter(Boolean);
+  const actions = narrative.demoActions.map((item) => `│ ${item.padEnd(54, ' ').slice(0, 54)} │`).join('\n');
+  const loop = narrative.primaryLoop.map((item) => `- ${item}`).join('\n');
+
+  return `# ${narrative.projectName}\n\n> ${narrative.oneLiner}\n\n${narrative.promise}\n\n## The 30-second version\n\n${narrative.problem}\n\n${narrative.projectName} should answer one question before the user starts tab-hopping: **what needs me now?**\n\n## A morning in ${narrative.projectName}\n\n\`\`\`text\n┌────────────────────────────────────────────────────────┐\n│ Good morning                                           │\n│ 3 things need you                                      │\n├────────────────────────────────────────────────────────┤\n${actions}\n├────────────────────────────────────────────────────────┤\n│ Next: protect the first realistic focus block.         │\n└────────────────────────────────────────────────────────┘\n\`\`\`\n\n## The core loop\n\n${loop}\n\n## Why it is different\n\n${narrative.projectName} should not lead with a wall of dashboards, integration badges, or manager analytics. The useful version is smaller and sharper: one brief, a few actions, and enough context to move without re-triaging every tool.\n\n## Local development\n\n${setup}\n\n${checks.length ? `## Useful checks\n\n\`\`\`bash\n${checks.join('\n')}\n\`\`\`\n` : ''}\n## Product direction\n\nLead with:\n\n- the user moment\n- the first useful outcome\n- the smallest credible workflow\n- proof after the value is clear\n\nDo not lead with:\n\n${narrative.avoid.map((item) => `- ${item}`).join('\n')}\n\n## Generated-package note\n\nThis README was generated as a proposed draft under \`.repoglow/\`. Check \`.repoglow/evidence.json\` and \`.repoglow/analysis.json\` before publishing claims. Runtime capture was ${analysis.exportManifest.runtimeAllowed ? 'allowed' : 'off'}, so live UI behavior still needs a manual verification pass.\n\n## CTA\n\n${narrative.cta}\n`;
+}
+
+function launchCopy(analysis, narrative = inferNarrative(analysis)) {
+  return `# Launch copy for ${narrative.projectName}\n\n## Hero\n\n${narrative.oneLiner}\n\n## Short pitch\n\n${narrative.promise}\n\n## Problem-first post\n\n${narrative.problem}\n\n${narrative.projectName} exists for the next thirty seconds after you open your laptop: it shows what matters, why it matters, and what to do next.\n\n## Demo beats\n\n${narrative.demoActions.map((item, index) => `${index + 1}. ${item}`).join('\n')}\n\n## Positioning guardrails\n\nDo not lead with:\n${narrative.avoid.map((item) => `- ${item}`).join('\n')}\n\nLead with:\n- the user moment\n- the first useful outcome\n- the smallest credible workflow\n- proof only after the value is clear\n\n## CTA\n\n${narrative.cta}\n`;
+}
+
+function mermaidDiagram(analysis, narrative = inferNarrative(analysis)) {
+  const steps = narrative.primaryLoop.slice(0, 4);
+  return `flowchart LR\n  A[${steps[0] ?? 'Open project'}] --> B[${steps[1] ?? 'See the main workflow'}]\n  B --> C[${steps[2] ?? 'Check proof'}]\n  C --> D[${steps[3] ?? 'Take next action'}]\n  D --> E[${narrative.cta}]\n`;
+}
+
+function cliShellQuote(value) {
+  return `'${String(value).replaceAll("'", "'\\''")}'`;
+}
+
+function buildRemotionVideoCommand({ rendererRoot, outputDir, propsFile, composition = 'RepoGlowLaunch' }) {
+  return [
+    `cd ${cliShellQuote(rendererRoot)}`,
+    `PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npx remotion render src/remotion/index.jsx ${composition} ${cliShellQuote(path.join(outputDir, 'launch-video.mp4'))} --overwrite --props=${cliShellQuote(propsFile)}`,
+  ].join(' && ');
+}
+
+function buildRemotionFramesCommand({ rendererRoot, outputDir, propsFile, composition = 'RepoGlowLaunch' }) {
+  const frames = [
+    ['remotion-preview.png', 45],
+    ['remotion-brief.png', 245],
+    ['remotion-loop.png', 510],
+    ['remotion-cta.png', 760],
+  ];
+  return frames.map(([name, frame]) => buildRemotionRenderCommand({
+    rendererRoot,
+    outputFile: path.join(outputDir, name),
+    propsFile,
+    composition,
+    frame,
+  })).join('\n');
+}
+
+function viewResultsGuide({ outputDir, videoCommand }) {
+  return `# View the RepoGlow result\n\nEverything is in:\n\n\`${outputDir}\`\n\n## Fastest path\n\n\`\`\`bash\ncd ${cliShellQuote(outputDir)}\nbash open-results.sh\n\`\`\`\n\n## Read the actual package\n\n\`\`\`bash\nopen ${cliShellQuote(path.join(outputDir, 'README.proposed.md'))}\nopen ${cliShellQuote(path.join(outputDir, 'launch-copy.md'))}\nopen ${cliShellQuote(path.join(outputDir, 'storyboard.json'))}\n\`\`\`\n\n## Render or re-render previews\n\n\`\`\`bash\nbash ${cliShellQuote(path.join(outputDir, 'remotion-render-frames-command.txt'))}\n\`\`\`\n\n## Render the MP4\n\n\`\`\`bash\n${videoCommand}\n\`\`\`\n\nThen open:\n\n\`\`\`bash\nopen ${cliShellQuote(path.join(outputDir, 'launch-video.mp4'))}\n\`\`\`\n\n## What changed in the newer generator\n\nThe README and video are now product-story first. Public copy should explain the user moment and the simple loop. Source paths, confidence, and uncertainty stay in \`analysis.json\` / \`evidence.json\` instead of cluttering the README or video.\n`;
+}
+
+function openResultsScript(outputDir) {
+  const files = [
+    'README.proposed.md',
+    'launch-copy.md',
+    'storyboard.json',
+    'remotion-preview.png',
+    'remotion-brief.png',
+    'remotion-loop.png',
+    'remotion-cta.png',
+    'launch-video.mp4',
+  ];
+  return `#!/usr/bin/env bash\nset -euo pipefail\nBASE=${cliShellQuote(outputDir)}\nfor file in ${files.map((file) => cliShellQuote(file)).join(' ')}; do\n  if [ -f "$BASE/$file" ]; then open "$BASE/$file"; fi\ndone\n`;
 }
 
 export async function buildExportKit(options) {
@@ -301,25 +487,35 @@ export async function buildExportKit(options) {
     includedFiles: analysis.staticInspection.selectedFiles,
   });
   const codexRun = buildCodexRun({ repoPath: analysis.repo.path, outputPackage: options.package, allowRuntime: options.run, style: options.style, includedFiles: analysis.staticInspection.selectedFiles });
-  const remotionProps = { storyboard: DEFAULT_STORYBOARD };
+  const narrative = inferNarrative(analysis);
+  const storyboard = narrativeStoryboard(narrative);
+  const remotionProps = { storyboard, narrative };
   const rendererRoot = path.resolve(new URL('..', import.meta.url).pathname);
+  const propsFile = path.join(outputDir, 'remotion-props.json');
   const renderCommand = buildRemotionRenderCommand({
     rendererRoot,
     outputFile: path.join(outputDir, 'remotion-preview.png'),
-    propsFile: path.join(outputDir, 'remotion-props.json'),
+    propsFile,
   });
+  const framesCommand = buildRemotionFramesCommand({ rendererRoot, outputDir, propsFile });
+  const videoCommand = buildRemotionVideoCommand({ rendererRoot, outputDir, propsFile });
 
   await mkdir(outputDir, { recursive: true });
   const writes = {
     'analysis.json': analysis,
     'evidence.json': analysis.evidence,
-    'storyboard.json': DEFAULT_STORYBOARD,
+    'storyboard.json': storyboard,
     'remotion-props.json': remotionProps,
     'export-manifest.json': manifest,
-    'README.proposed.md': proposedReadme(analysis),
-    'diagram.mmd': mermaidDiagram(analysis),
+    'README.proposed.md': proposedReadme(analysis, narrative),
+    'launch-copy.md': launchCopy(analysis, narrative),
+    'diagram.mmd': mermaidDiagram(analysis, narrative),
     'codex-brief.txt': `${codexRun.cliCommand}\n\n${codexRun.prompt}\n`,
     'remotion-render-command.txt': `${renderCommand}\n`,
+    'remotion-render-frames-command.txt': `${framesCommand}\n`,
+    'remotion-render-video-command.txt': `${videoCommand}\n`,
+    'VIEW_RESULTS.md': viewResultsGuide({ outputDir, videoCommand }),
+    'open-results.sh': openResultsScript(outputDir),
   };
 
   await Promise.all(Object.entries(writes).map(([name, value]) => {
@@ -342,6 +538,9 @@ export async function buildExportKit(options) {
       codexDryRun: codexRun.cliCommand,
       codexExecute: `${codexRun.cliCommand} --execute`,
       remotion: renderCommand,
+      remotionFrames: path.join(outputDir, 'remotion-render-frames-command.txt'),
+      remotionVideo: path.join(outputDir, 'remotion-render-video-command.txt'),
+      viewResults: path.join(outputDir, 'VIEW_RESULTS.md'),
     },
     note: 'All files are proposed artifacts. Nothing was applied to the target project outside .repoglow/.',
   };
@@ -365,7 +564,8 @@ function formatExportResult(result) {
     'What to do next:',
     `  1. Review ${result.next.reviewReadme}`,
     `  2. Check evidence at ${result.next.reviewEvidence}`,
-    '  3. If the drafts look sane, run the Codex command only when you want AI to rewrite/enrich them:',
+    `  3. View/re-render results with ${result.next.viewResults}`,
+    '  4. If the drafts look sane, run the Codex command only when you want AI to rewrite/enrich them:',
     `     ${result.next.codexExecute}`,
     'Nothing was applied to the source repo outside .repoglow/.',
     'Use --json if you need machine-readable output.',

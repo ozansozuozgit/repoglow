@@ -8,7 +8,7 @@ export function RemotionRoot() {
     <Composition
       id="RepoGlowLaunch"
       component={RepoGlowLaunch}
-      durationInFrames={DEFAULT_STORYBOARD.durationSeconds * 30}
+      durationInFrames={30 * 30}
       fps={30}
       width={1920}
       height={1080}
