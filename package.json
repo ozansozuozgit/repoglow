@@ -1,11 +1,19 @@
 {
   "name": "repoglow",
-  "private": true,
+  "private": false,
   "version": "0.3.0",
+  "description": "Local-first CLI and preview studio for turning repos into evidence-backed launch kits.",
   "type": "module",
+  "license": "MIT",
   "bin": {
     "repoglow": "scripts/repoglow-cli.mjs"
   },
+  "files": [
+    "index.html",
+    "scripts/repoglow-cli.mjs",
+    "src",
+    "README.md"
+  ],
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",

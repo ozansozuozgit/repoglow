@@ -79,6 +79,14 @@ h1 { max-width: 830px; margin: 10px 0 18px; font-size: clamp(54px, 9vw, 118px); 
 .selectContent { z-index: 50; min-width: 270px; border: 3px solid var(--line); border-radius: 18px; padding: 6px; background: var(--paper); box-shadow: var(--shadow); }
 .selectItem { outline: 0; border-radius: 12px; padding: 11px 12px; color: var(--ink); font-weight: 900; }
 .selectItem[data-highlighted] { background: var(--lime); }
+.fileScopeCard { display: grid; gap: 11px; margin-top: 14px; border: 3px solid var(--line); border-radius: 22px; padding: 14px; background: var(--mint); }
+.fileScopeCard strong { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; }
+.fileScopeCard p { margin: 5px 0 0; color: var(--muted); line-height: 1.35; }
+.filePickButton { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 3px solid var(--line); border-radius: 15px; background: var(--paper); font-weight: 950; box-shadow: 3px 3px 0 var(--line); }
+.filePickButton input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.selectedFiles { display: flex; flex-wrap: wrap; gap: 7px; }
+.selectedFiles code { border: 2px solid var(--line); border-radius: 999px; padding: 7px 9px; background: var(--paper); font-size: 12px; font-weight: 900; overflow-wrap: anywhere; }
+.selectedFiles button { border: 0; background: transparent; color: #7a6734; font-weight: 950; text-decoration: underline; }
 .safetyToggle { width: 100%; margin: 14px 0; background: var(--sky); }
 .safetyToggle.enabled { background: var(--peach); }
 .startCard .primaryButton { width: 100%; }

@@ -19,6 +19,22 @@ export const DESIGN_STANCE = {
   avoids: ['dense dark dashboard', 'metric wall', 'fake video magic', 'hidden AI execution'],
 };
 
+export function normalizeIncludedFiles(includedFiles = []) {
+  return includedFiles
+    .map((item) => {
+      if (typeof item === 'string') return { path: item, kind: 'selected file', signal: 'Explicitly selected by the user', confidence: 0.82 };
+      return {
+        path: item?.path || item?.name || '',
+        kind: item?.kind || item?.type || 'selected file',
+        signal: item?.signal || 'Explicitly selected by the user',
+        confidence: typeof item?.confidence === 'number' ? item.confidence : 0.82,
+        size: item?.size,
+      };
+    })
+    .filter((item) => item.path)
+    .slice(0, 24);
+}
+
 export const CODEX_BRIDGE = {
   status: 'Dry-run bridge ready',
   npmDoctor: 'npm run repoglow:doctor',
@@ -132,15 +148,21 @@ export function confidenceStats(evidence) {
   };
 }
 
-export function buildCodexRun({ repoPath, outputPackage = 'overview', allowRuntime = false, style = 'simple friendly launch kit, source-grounded, no dashboard slop' }) {
+export function buildCodexRun({ repoPath, outputPackage = 'overview', allowRuntime = false, style = 'simple friendly launch kit, source-grounded, no dashboard slop', includedFiles = [] }) {
   const target = repoPath?.trim() || './project';
+  const selectedFiles = normalizeIncludedFiles(includedFiles);
   const modeFlag = allowRuntime ? '--run' : '--no-run';
-  const cliCommand = `node scripts/repoglow-cli.mjs codex ${JSON.stringify(target)} --agent codex --package ${outputPackage} ${modeFlag}`;
+  const includeFlags = selectedFiles.map((file) => ` --include ${JSON.stringify(file.path)}`).join('');
+  const cliCommand = `node scripts/repoglow-cli.mjs codex ${JSON.stringify(target)} --agent codex --package ${outputPackage} ${modeFlag}${includeFlags}`;
+  const fileScope = selectedFiles.length
+    ? [`Extra user-selected files to prioritize:`, ...selectedFiles.map((file) => `- ${file.path}`)]
+    : ['No extra files were selected; infer the important files from the repo.'];
   const prompt = [
     `Analyze ${target} as a local RepoGlow presentation job.`,
     `Package: ${outputPackage}.`,
     `Mode: ${allowRuntime ? 'runtime capture is allowed if safe' : 'do not execute the target project'}.`,
     `Design stance: ${style}.`,
+    ...fileScope,
     'Return evidence-grounded JSON plus proposed README, diagram, storyboard, and launch copy.',
     'Every meaningful claim must cite a source path or carry an uncertainty label.',
     'Write only proposed assets under .repoglow/ unless explicitly told otherwise.',
@@ -159,10 +181,11 @@ export function buildRemotionRenderCommand({ outputDir = '.repoglow', compositio
   return `npm run remotion:still -- --frame=${frame} --output=${outputDir}/remotion-preview.png # composition: ${composition}`;
 }
 
-export function buildExportManifest({ repoPath, outputPackage, aiBackend, allowRuntime }) {
+export function buildExportManifest({ repoPath, outputPackage, aiBackend, allowRuntime, includedFiles = [] }) {
   const target = repoPath?.trim() || './project';
   const pkg = OUTPUT_PACKAGES.find((item) => item.value === outputPackage) ?? OUTPUT_PACKAGES[0];
   const backend = AI_BACKENDS.find((item) => item.value === aiBackend) ?? AI_BACKENDS[0];
+  const selectedFiles = normalizeIncludedFiles(includedFiles);
   return {
     version: 1,
     generatedBy: 'RepoGlow prototype',
@@ -170,6 +193,7 @@ export function buildExportManifest({ repoPath, outputPackage, aiBackend, allowR
     package: pkg.value,
     backend: backend.value,
     runtimeAllowed: Boolean(allowRuntime),
+    includedFiles: selectedFiles.map((file) => file.path),
     files: [
       '.repoglow/analysis.json',
       '.repoglow/evidence.json',
@@ -181,11 +205,12 @@ export function buildExportManifest({ repoPath, outputPackage, aiBackend, allowR
   };
 }
 
-export function analyzeRepoGlowProject({ repoPath, outputPackage, aiBackend, allowRuntime }) {
+export function analyzeRepoGlowProject({ repoPath, outputPackage, aiBackend, allowRuntime, includedFiles = [] }) {
   const normalizedPath = repoPath?.trim() || '/Users/ozansozuoz/programming-files/repoglow';
   const selectedPackage = OUTPUT_PACKAGES.find((item) => item.value === outputPackage) ?? OUTPUT_PACKAGES[0];
   const selectedBackend = AI_BACKENDS.find((item) => item.value === aiBackend) ?? AI_BACKENDS[0];
-  const codexRun = buildCodexRun({ repoPath: normalizedPath, outputPackage: selectedPackage.value, allowRuntime });
+  const selectedFiles = normalizeIncludedFiles(includedFiles);
+  const codexRun = buildCodexRun({ repoPath: normalizedPath, outputPackage: selectedPackage.value, allowRuntime, includedFiles: selectedFiles });
   const evidence = [
     {
       id: 'ev-001',
@@ -222,6 +247,13 @@ export function analyzeRepoGlowProject({ repoPath, outputPackage, aiBackend, all
       source: 'scripts/repoglow-cli.mjs, README.md',
       detail: 'The CLI inspects top-level files and writes proposed artifacts, but deeper evidence extraction remains future work.',
     },
+    ...(selectedFiles.length ? [{
+      id: 'ev-006',
+      claim: `${selectedFiles.length} user-selected file${selectedFiles.length === 1 ? '' : 's'} will be prioritized in the kit.`,
+      confidence: 0.82,
+      source: selectedFiles.slice(0, 3).map((file) => file.path).join(', '),
+      detail: 'Selected files are explicit scope hints; the CLI can include them in analysis and Codex briefs.',
+    }] : []),
   ];
 
   return {
@@ -234,10 +266,10 @@ export function analyzeRepoGlowProject({ repoPath, outputPackage, aiBackend, all
       package: selectedPackage,
       backend: selectedBackend,
       score: 86,
-      summary: 'RepoGlow turns a repo into an honest launch kit: proof, architecture, README draft, storyboard JSON, optional Codex prompt, and Remotion preview.',
+      summary: `RepoGlow turns a repo into an honest launch kit: proof, architecture, README draft, storyboard JSON, optional Codex prompt, and Remotion preview.${selectedFiles.length ? ` ${selectedFiles.length} extra file${selectedFiles.length === 1 ? '' : 's'} selected for priority evidence.` : ''}`,
     },
     steps: STEPS,
-    files: SAMPLE_FILES,
+    files: [...selectedFiles, ...SAMPLE_FILES],
     evidence,
     confidence: confidenceStats(evidence),
     codex: {
@@ -268,7 +300,7 @@ export function analyzeRepoGlowProject({ repoPath, outputPackage, aiBackend, all
       { label: 'Export writers', value: 'Proposed assets under .repoglow/', evidence: 'Local-first' },
       { label: 'Render lane', value: 'Storyboard JSON becomes Remotion composition', evidence: 'React video template' },
     ],
-    exportManifest: buildExportManifest({ repoPath: normalizedPath, outputPackage, aiBackend, allowRuntime }),
+    exportManifest: buildExportManifest({ repoPath: normalizedPath, outputPackage, aiBackend, allowRuntime, includedFiles: selectedFiles }),
     honesty: [
       'The browser app shows deterministic preview data; local scanning happens through the CLI.',
       'Codex is dry-run-first and requires explicit --execute.',

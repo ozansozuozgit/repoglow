@@ -26,6 +26,7 @@ export function parseArgs(argv) {
     execute: false,
     json: false,
     output: '',
+    includeFiles: [],
     style: 'simple friendly launch kit, source-grounded, no dashboard slop',
   };
 
@@ -38,6 +39,7 @@ export function parseArgs(argv) {
     else if (item === '--package') options.package = args[++index];
     else if (item === '--style') options.style = args[++index];
     else if (item === '--output') options.output = args[++index];
+    else if (item === '--include') options.includeFiles.push(args[++index]);
     else if (item === '--run') options.run = true;
     else if (item === '--no-run') options.run = false;
     else if (item === '--execute') options.execute = true;
@@ -76,7 +78,7 @@ async function readJsonIfPresent(filePath) {
   return JSON.parse(await readFile(filePath, 'utf8'));
 }
 
-async function inspectRepo(repoPath) {
+async function inspectRepo(repoPath, includeFiles = []) {
   const absolute = path.resolve(repoPath);
   const packageJson = await readJsonIfPresent(path.join(absolute, 'package.json'));
   const readmePath = path.join(absolute, 'README.md');
@@ -86,6 +88,18 @@ async function inspectRepo(repoPath) {
     .filter((entry) => !['node_modules', '.git', 'dist', '.repoglow'].includes(entry.name))
     .slice(0, 18)
     .map((entry) => ({ name: entry.name, type: entry.isDirectory() ? 'dir' : 'file' }));
+  const selectedFiles = await Promise.all((includeFiles ?? []).slice(0, 24).map(async (filePath) => {
+    const relative = filePath.replace(/^\.\//, '');
+    const absoluteFile = path.resolve(absolute, relative);
+    const info = await stat(absoluteFile).catch(() => null);
+    return {
+      path: relative,
+      kind: info?.isDirectory() ? 'selected dir' : 'selected file',
+      signal: info ? `Explicit user scope, ${info.size} bytes` : 'Explicit user scope, path not found during shallow inspection',
+      confidence: info ? 0.86 : 0.55,
+      size: info?.size,
+    };
+  }));
 
   return {
     absolute,
@@ -96,16 +110,18 @@ async function inspectRepo(repoPath) {
     hasReadme: Boolean(readme),
     readmeFirstLine: readme.split('\n').find((line) => line.trim()) ?? '',
     visibleEntries,
+    selectedFiles,
   };
 }
 
 export async function buildStaticAnalysis(options) {
-  const inspected = await inspectRepo(options.repo);
+  const inspected = await inspectRepo(options.repo, options.includeFiles);
   const base = analyzeRepoGlowProject({
     repoPath: inspected.absolute,
     outputPackage: options.package,
     aiBackend: options.agent,
     allowRuntime: options.run,
+    includedFiles: inspected.selectedFiles,
   });
 
   return {
@@ -149,8 +165,9 @@ export async function buildExportKit(options) {
     outputPackage: options.package,
     aiBackend: options.agent,
     allowRuntime: options.run,
+    includedFiles: analysis.staticInspection.selectedFiles,
   });
-  const codexRun = buildCodexRun({ repoPath: analysis.repo.path, outputPackage: options.package, allowRuntime: options.run, style: options.style });
+  const codexRun = buildCodexRun({ repoPath: analysis.repo.path, outputPackage: options.package, allowRuntime: options.run, style: options.style, includedFiles: analysis.staticInspection.selectedFiles });
   const renderCommand = buildRemotionRenderCommand({ outputDir: '.repoglow' });
 
   await mkdir(outputDir, { recursive: true });
@@ -184,18 +201,19 @@ function printHelp() {
 Usage:
   node scripts/repoglow-cli.mjs doctor
   node scripts/repoglow-cli.mjs analyze <repo> --json
-  node scripts/repoglow-cli.mjs export <repo> --package overview --no-run
-  node scripts/repoglow-cli.mjs codex <repo> --package launch --execute
+  node scripts/repoglow-cli.mjs export <repo> --package overview --include src/App.jsx --no-run
+  node scripts/repoglow-cli.mjs codex <repo> --package launch --include src/App.jsx --execute
 
 Safety:
   Codex execution is dry-run by default. Add --execute to actually spawn codex exec.
   Runtime capture is off by default. Add --run only when the target project can be run safely.
+  --include can be repeated to prioritize individual files or folders.
   Export writes proposed assets under .repoglow/ unless --output is provided.`);
 }
 
 async function runCodex(options) {
   const codex = findCodex();
-  const run = buildCodexRun({ repoPath: options.repo, outputPackage: options.package, allowRuntime: options.run, style: options.style });
+  const run = buildCodexRun({ repoPath: options.repo, outputPackage: options.package, allowRuntime: options.run, style: options.style, includedFiles: options.includeFiles });
 
   if (!codex.ok) throw new Error(`Codex CLI unavailable: ${codex.error}`);
 

@@ -12,6 +12,7 @@ import {
   ClipboardCopy,
   Code2,
   FileText,
+  Files,
   Film,
   FolderOpen,
   GitBranch,
@@ -105,7 +106,28 @@ function ArtifactCard({ item }) {
   );
 }
 
-function SourceStep({ analysis, repoPath, setRepoPath, outputPackage, setOutputPackage, aiBackend, setAiBackend, allowRuntime, setAllowRuntime, onAnalyze }) {
+function formatBytes(size) {
+  if (!Number.isFinite(size)) return '';
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${Math.round(size / 1024)} KB`;
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function SourceStep({ analysis, repoPath, setRepoPath, outputPackage, setOutputPackage, aiBackend, setAiBackend, allowRuntime, setAllowRuntime, selectedFiles, setSelectedFiles, onAnalyze }) {
+  function addFiles(event) {
+    const files = Array.from(event.target.files ?? []).map((file) => ({
+      path: file.webkitRelativePath || file.name,
+      kind: 'selected file',
+      signal: `User-selected file, ${formatBytes(file.size)}`,
+      confidence: 0.82,
+      size: file.size,
+    }));
+    setSelectedFiles((current) => {
+      const seen = new Set(current.map((file) => file.path));
+      return [...current, ...files.filter((file) => !seen.has(file.path))].slice(0, 24);
+    });
+    event.target.value = '';
+  }
   return (
     <div className="panelGrid">
       <section className="startCard cardLift">
@@ -119,14 +141,30 @@ function SourceStep({ analysis, repoPath, setRepoPath, outputPackage, setOutputP
           <label>Output kit<FieldSelect value={outputPackage} onValueChange={setOutputPackage} options={OUTPUT_PACKAGES} ariaLabel="Output package" /></label>
           <label>AI helper<FieldSelect value={aiBackend} onValueChange={setAiBackend} options={AI_BACKENDS} ariaLabel="AI backend" /></label>
         </div>
+        <div className="fileScopeCard">
+          <div>
+            <strong><Files size={17} /> Optional file scope</strong>
+            <p>Add specific files when the repo path is too broad or the best demo lives in a few files.</p>
+          </div>
+          <label className="filePickButton">
+            Choose files
+            <input type="file" multiple onChange={addFiles} aria-label="Choose additional files to prioritize" />
+          </label>
+          {selectedFiles.length > 0 && (
+            <div className="selectedFiles" aria-label="Selected extra files">
+              {selectedFiles.map((file) => <code key={file.path}>{file.path}</code>)}
+              <button type="button" onClick={() => setSelectedFiles([])}>Clear selected files</button>
+            </div>
+          )}
+        </div>
         <button className={`safetyToggle ${allowRuntime ? 'enabled' : ''}`} type="button" onClick={() => setAllowRuntime((value) => !value)}>
           {allowRuntime ? <Play size={17} /> : <LockKeyhole size={17} />}
           {allowRuntime ? 'Runtime capture allowed' : 'Static-first: do not run the project'}
         </button>
-        <button className="primaryButton" type="button" onClick={onAnalyze}><WandSparkles size={19} />Preview this kit</button>
+        <button className="primaryButton" type="button" onClick={onAnalyze}><WandSparkles size={19} />Step 2: review evidence</button>
       </section>
       <section className="plainCard">
-        <span className="eyebrow">What happens next</span>
+        <span className="eyebrow">What happens next, in order</span>
         <div className="promiseList">
           {analysis.steps.map((step) => (
             <div className="promise" key={step.id}>
@@ -144,8 +182,8 @@ function ProofStep({ analysis }) {
   return (
     <div className="proofLayout">
       <section className="plainCard proofIntro">
-        <span className="eyebrow">Preview data</span>
-        <h2>Useful, but honest.</h2>
+        <span className="eyebrow">Step 2 · evidence preview</span>
+        <h2>Check the claims before export.</h2>
         <p>{analysis.repo.summary}</p>
         <div className="proofStats">
           <div><strong>{analysis.repo.score}%</strong><span>evidence score</span></div>
@@ -164,7 +202,7 @@ function ExportStep({ analysis }) {
       <section className="plainCard exportHero">
         <span className="eyebrow">Export kit</span>
         <h2>Write proposed assets locally first.</h2>
-        <p>No overwrite, no surprise AI calls. RepoGlow writes drafts under <code>.repoglow/</code>, then you decide what to keep.</p>
+        <p>No overwrite, no surprise AI calls. RepoGlow writes drafts under <code>.repoglow/</code>, then you decide what to keep. The product shape is an npm CLI first, with this browser UI as the friendly preview/editor.</p>
         <div className="commandStack">
           <div className="commandBlock"><Terminal size={18} /><code>node scripts/repoglow-cli.mjs export {JSON.stringify(analysis.repo.path)} --package {analysis.repo.package.value} --no-run</code></div>
           <div className="commandBlock"><Film size={18} /><code>{analysis.remotion.renderCommand}</code></div>
@@ -196,9 +234,10 @@ function App() {
   const [outputPackage, setOutputPackage] = useState('overview');
   const [aiBackend, setAiBackend] = useState('codex');
   const [allowRuntime, setAllowRuntime] = useState(false);
+  const [selectedFiles, setSelectedFiles] = useState([]);
   const [activeStep, setActiveStep] = useState('source');
 
-  const analysis = useMemo(() => analyzeRepoGlowProject({ repoPath, outputPackage, aiBackend, allowRuntime }), [repoPath, outputPackage, aiBackend, allowRuntime]);
+  const analysis = useMemo(() => analyzeRepoGlowProject({ repoPath, outputPackage, aiBackend, allowRuntime, includedFiles: selectedFiles }), [repoPath, outputPackage, aiBackend, allowRuntime, selectedFiles]);
 
   function previewKit() {
     setActiveStep('proof');
@@ -215,16 +254,16 @@ function App() {
       </nav>
       <header className="hero">
         <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}>
-          <span className="eyebrow">No more dashboard fog</span>
-          <h1>Pick a repo. Get a launch kit.</h1>
-          <p>RepoGlow turns source evidence into a README draft, architecture map, storyboard JSON, optional Codex brief, and a real Remotion render lane.</p>
+          <span className="eyebrow">CLI package + preview studio</span>
+          <h1>First choose the repo. Then choose files.</h1>
+          <p>RepoGlow is meant to be an npm CLI you run on a local repo, plus this browser preview/editor. Start with a repo path, optionally add important files, review evidence, then export drafts.</p>
           <div className="heroButtons">
-            <button className="primaryButton" type="button" onClick={previewKit}><Search size={19} />Preview current repo</button>
-            <button className="secondaryButton" type="button" onClick={() => setActiveStep('export')}><Rocket size={19} />Preview generated assets</button>
+            <button className="primaryButton" type="button" onClick={() => setActiveStep('source')}><Search size={19} />Start at step 1</button>
+            <button className="secondaryButton" type="button" onClick={previewKit}><Rocket size={19} />Go to evidence preview</button>
           </div>
         </motion.div>
         <motion.aside className="miniMachine" initial={{ opacity: 0, rotate: 1, y: 18 }} animate={{ opacity: 1, rotate: 0, y: 0 }}>
-          <span>Current job</span>
+          <span>Selected source</span>
           <strong>{analysis.repo.name}</strong>
           <p>{analysis.repo.package.label} · {analysis.repo.status}</p>
           <div className="tinyProgress"><i style={{ width: `${Math.max(28, stepIndex * 33)}%` }} /></div>
@@ -233,7 +272,7 @@ function App() {
       <section className="stepSwitcher" aria-label="RepoGlow workflow steps">
         {analysis.steps.map((step) => <StepCard key={step.id} step={step} active={activeStep === step.id} onClick={() => setActiveStep(step.id)} />)}
       </section>
-      {activeStep === 'source' && <SourceStep analysis={analysis} repoPath={repoPath} setRepoPath={setRepoPath} outputPackage={outputPackage} setOutputPackage={setOutputPackage} aiBackend={aiBackend} setAiBackend={setAiBackend} allowRuntime={allowRuntime} setAllowRuntime={setAllowRuntime} onAnalyze={previewKit} />}
+      {activeStep === 'source' && <SourceStep analysis={analysis} repoPath={repoPath} setRepoPath={setRepoPath} outputPackage={outputPackage} setOutputPackage={setOutputPackage} aiBackend={aiBackend} setAiBackend={setAiBackend} allowRuntime={allowRuntime} setAllowRuntime={setAllowRuntime} selectedFiles={selectedFiles} setSelectedFiles={setSelectedFiles} onAnalyze={previewKit} />}
       {activeStep === 'proof' && <ProofStep analysis={analysis} />}
       {activeStep === 'export' && <ExportStep analysis={analysis} />}
       <section className="honestyBar">
