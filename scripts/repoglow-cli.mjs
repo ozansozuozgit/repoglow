@@ -9,10 +9,126 @@ import {
   buildCodexRun,
   buildExportManifest,
   buildRemotionRenderCommand,
+  confidenceStats,
 } from '../src/repoglow.js';
 
 const DEFAULT_PATH = process.cwd();
 const VALID_COMMANDS = new Set(['doctor', 'analyze', 'present', 'codex', 'export']);
+const IGNORED_DIRS = new Set(['node_modules', '.git', 'dist', '.repoglow', '.next', 'build', 'coverage', '.turbo']);
+const IMPORTANT_FILE_RE = /(^|\/)(package\.json|README\.md|readme\.md|vite\.config\.[jt]s|next\.config\.[jt]s|tsconfig\.json|src\/main\.[jt]sx?|src\/App\.[jt]sx?|app\/page\.[jt]sx?|pages\/index\.[jt]sx?)$/;
+
+function classifyPath(filePath, type = 'file') {
+  if (type === 'dir') return 'directory';
+  if (/package\.json$/.test(filePath)) return 'manifest';
+  if (/readme\.md$/i.test(filePath)) return 'documentation';
+  if (/\.(jsx|tsx|js|ts)$/.test(filePath)) return 'source';
+  if (/\.(css|scss|less)$/.test(filePath)) return 'style';
+  if (/\.(json|ya?ml|toml)$/.test(filePath)) return 'config';
+  return 'file';
+}
+
+async function walkRepo(root, { maxFiles = 220, maxDepth = 5 } = {}) {
+  const files = [];
+
+  async function visit(dir, depth) {
+    if (files.length >= maxFiles || depth > maxDepth) return;
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      if (files.length >= maxFiles) break;
+      if (entry.name.startsWith('.') && !['.github'].includes(entry.name)) continue;
+      if (entry.isDirectory() && IGNORED_DIRS.has(entry.name)) continue;
+      const absoluteEntry = path.join(dir, entry.name);
+      const relative = path.relative(root, absoluteEntry);
+      if (entry.isDirectory()) {
+        files.push({ path: relative, kind: 'directory', type: 'dir', confidence: 0.72 });
+        await visit(absoluteEntry, depth + 1);
+      } else if (entry.isFile()) {
+        const info = await stat(absoluteEntry).catch(() => null);
+        files.push({
+          path: relative,
+          kind: classifyPath(relative),
+          type: 'file',
+          size: info?.size,
+          confidence: IMPORTANT_FILE_RE.test(relative) ? 0.86 : 0.68,
+        });
+      }
+    }
+  }
+
+  await visit(root, 0);
+  return files;
+}
+
+function buildRepoEvidence(inspected) {
+  const evidence = [
+    {
+      id: 'repo-source',
+      claim: 'RepoGlow scanned the selected folder as the source repo.',
+      confidence: 0.92,
+      source: inspected.absolute,
+      detail: `Static scan found ${inspected.scannedFiles.length} files/folders after ignoring dependency/build output directories.`,
+    },
+  ];
+
+  if (inspected.packageName) {
+    evidence.push({
+      id: 'package-manifest',
+      claim: `${inspected.name} declares package metadata as ${inspected.packageName}.`,
+      confidence: 0.9,
+      source: 'package.json',
+      detail: `${Object.keys(inspected.scripts).length} npm scripts and ${inspected.dependencies.length} direct dependencies were detected.`,
+    });
+  } else {
+    evidence.push({
+      id: 'package-manifest-missing',
+      claim: 'No package.json was found at the selected folder root.',
+      confidence: 0.62,
+      source: inspected.absolute,
+      detail: 'RepoGlow can still export a kit, but package-specific claims are uncertain.',
+    });
+  }
+
+  if (inspected.hasReadme) {
+    evidence.push({
+      id: 'readme-docs',
+      claim: 'The repo already has README documentation to ground the launch kit.',
+      confidence: 0.84,
+      source: 'README.md',
+      detail: inspected.readmeFirstLine || 'README.md exists at the repo root.',
+    });
+  }
+
+  const sourceFiles = inspected.scannedFiles.filter((file) => file.kind === 'source').slice(0, 5);
+  if (sourceFiles.length) {
+    evidence.push({
+      id: 'source-files',
+      claim: `${sourceFiles.length} source file${sourceFiles.length === 1 ? '' : 's'} were detected for code-level context.`,
+      confidence: 0.76,
+      source: sourceFiles.map((file) => file.path).join(', '),
+      detail: 'These files help explain the app shape without running the project.',
+    });
+  }
+
+  if (inspected.selectedFiles.length) {
+    evidence.push({
+      id: 'focus-files',
+      claim: `${inspected.selectedFiles.length} advanced focus path${inspected.selectedFiles.length === 1 ? '' : 's'} were provided.`,
+      confidence: 0.82,
+      source: inspected.selectedFiles.map((file) => file.path).join(', '),
+      detail: 'Focus paths are optional hints. The selected repo folder is still the main source.',
+    });
+  }
+
+  evidence.push({
+    id: 'safe-export',
+    claim: 'Export writes proposed assets only under .repoglow/.',
+    confidence: 0.94,
+    source: 'scripts/repoglow-cli.mjs',
+    detail: 'The target project is not overwritten by export.',
+  });
+
+  return evidence;
+}
 
 export function parseArgs(argv) {
   const args = [...argv];
@@ -85,17 +201,18 @@ async function inspectRepo(repoPath, includeFiles = []) {
   const readme = await exists(readmePath) ? await readFile(readmePath, 'utf8') : '';
   const entries = await readdir(absolute, { withFileTypes: true }).catch(() => []);
   const visibleEntries = entries
-    .filter((entry) => !['node_modules', '.git', 'dist', '.repoglow'].includes(entry.name))
+    .filter((entry) => !IGNORED_DIRS.has(entry.name))
     .slice(0, 18)
     .map((entry) => ({ name: entry.name, type: entry.isDirectory() ? 'dir' : 'file' }));
+  const scannedFiles = await walkRepo(absolute);
   const selectedFiles = await Promise.all((includeFiles ?? []).slice(0, 24).map(async (filePath) => {
     const relative = filePath.replace(/^\.\//, '');
     const absoluteFile = path.resolve(absolute, relative);
     const info = await stat(absoluteFile).catch(() => null);
     return {
       path: relative,
-      kind: info?.isDirectory() ? 'selected dir' : 'selected file',
-      signal: info ? `Explicit user scope, ${info.size} bytes` : 'Explicit user scope, path not found during shallow inspection',
+      kind: info?.isDirectory() ? 'focus directory' : 'focus file',
+      signal: info ? `Advanced focus path, ${info.size} bytes` : 'Advanced focus path, not found during static scan',
       confidence: info ? 0.86 : 0.55,
       size: info?.size,
     };
@@ -110,6 +227,7 @@ async function inspectRepo(repoPath, includeFiles = []) {
     hasReadme: Boolean(readme),
     readmeFirstLine: readme.split('\n').find((line) => line.trim()) ?? '',
     visibleEntries,
+    scannedFiles,
     selectedFiles,
   };
 }
@@ -123,6 +241,17 @@ export async function buildStaticAnalysis(options) {
     allowRuntime: options.run,
     includedFiles: inspected.selectedFiles,
   });
+  const repoEvidence = buildRepoEvidence(inspected);
+  const importantFiles = [
+    ...inspected.selectedFiles,
+    ...inspected.scannedFiles.filter((file) => IMPORTANT_FILE_RE.test(file.path)).slice(0, 24),
+    ...inspected.visibleEntries.slice(0, 8).map((entry) => ({
+      path: entry.name,
+      kind: classifyPath(entry.name, entry.type),
+      signal: entry.type === 'dir' ? 'Top-level source/context directory' : 'Top-level project artifact',
+      confidence: 0.66,
+    })),
+  ];
 
   return {
     ...base,
@@ -132,25 +261,23 @@ export async function buildStaticAnalysis(options) {
       path: inspected.absolute,
       packageName: inspected.packageName,
       scripts: inspected.scripts,
+      scannedFileCount: inspected.scannedFiles.length,
       summary: inspected.packageName
-        ? `${inspected.name} appears to be a ${inspected.packageName} project with ${Object.keys(inspected.scripts).length} npm scripts and ${inspected.dependencies.length} direct dependencies.`
-        : `${inspected.name} was inspected locally; no package.json metadata was found.`,
+        ? `${inspected.name} is being scanned as a whole folder. It appears to be ${inspected.packageName}, with ${Object.keys(inspected.scripts).length} npm scripts, ${inspected.dependencies.length} direct dependencies, and ${inspected.scannedFiles.length} files/folders in the static scan.`
+        : `${inspected.name} is being scanned as a whole folder. No package.json metadata was found; ${inspected.scannedFiles.length} files/folders were found in the static scan.`,
     },
-    files: [
-      ...base.files,
-      ...inspected.visibleEntries.slice(0, 8).map((entry) => ({
-        path: entry.name,
-        kind: entry.type,
-        signal: entry.type === 'dir' ? 'Top-level source/context directory' : 'Top-level project artifact',
-        confidence: 0.66,
-      })),
-    ],
+    files: importantFiles,
+    evidence: repoEvidence,
+    confidence: confidenceStats(repoEvidence),
     staticInspection: inspected,
   };
 }
 
 function proposedReadme(analysis) {
-  return `# ${analysis.repo.name}\n\n${analysis.repo.summary}\n\n## RepoGlow launch summary\n\n- Package: ${analysis.repo.package.label}\n- Mode: ${analysis.repo.status}\n- Evidence score: ${analysis.repo.score}%\n- Runtime capture: ${analysis.exportManifest.runtimeAllowed ? 'allowed' : 'off by default'}\n\n## Evidence-backed claims\n\n${analysis.evidence.map((item) => `- ${item.claim} (${Math.round(item.confidence * 100)}%, source: ${item.source})`).join('\n')}\n\n## Proposed assets\n\n${analysis.artifacts.map((item) => `- ${item.title}: ${item.plain}`).join('\n')}\n`;
+  const focus = analysis.exportManifest.includedFiles.length
+    ? analysis.exportManifest.includedFiles.map((file) => `- ${file}`).join('\n')
+    : '- None. RepoGlow used the whole folder as the source.';
+  return `# ${analysis.repo.name}\n\n${analysis.repo.summary}\n\n## RepoGlow launch summary\n\n- Source folder: ${analysis.repo.path}\n- Package: ${analysis.repo.package.label}\n- Mode: ${analysis.repo.status}\n- Static scan size: ${analysis.repo.scannedFileCount ?? analysis.files.length} files/folders\n- Runtime capture: ${analysis.exportManifest.runtimeAllowed ? 'allowed' : 'off by default'}\n\n## Advanced focus paths\n\n${focus}\n\n## Evidence-backed claims\n\n${analysis.evidence.map((item) => `- ${item.claim} (${Math.round(item.confidence * 100)}%, source: ${item.source})`).join('\n')}\n\n## Proposed assets\n\n${analysis.artifacts.map((item) => `- ${item.title}: ${item.plain}`).join('\n')}\n`;
 }
 
 function mermaidDiagram(analysis) {
@@ -189,10 +316,69 @@ export async function buildExportKit(options) {
 
   return {
     ok: true,
+    source: analysis.repo.path,
+    package: options.package,
+    runtimeAllowed: Boolean(options.run),
+    scannedFileCount: analysis.repo.scannedFileCount ?? analysis.files.length,
+    focusFiles: analysis.exportManifest.includedFiles,
     outputDir,
     files: Object.keys(writes).map((name) => path.join(outputDir, name)),
+    next: {
+      reviewReadme: path.join(outputDir, 'README.proposed.md'),
+      reviewEvidence: path.join(outputDir, 'evidence.json'),
+      codexDryRun: codexRun.cliCommand,
+      codexExecute: `${codexRun.cliCommand} --execute`,
+      remotion: renderCommand,
+    },
     note: 'All files are proposed artifacts. Nothing was applied to the target project outside .repoglow/.',
   };
+}
+
+function formatFileList(files) {
+  return files.map((file) => `  - ${file}`).join('\n');
+}
+
+function formatExportResult(result) {
+  const focus = result.focusFiles.length ? result.focusFiles.join(', ') : 'none; the whole folder was used';
+  return [
+    'RepoGlow export complete.',
+    `Source folder: ${result.source}`,
+    `Static scan: ${result.scannedFileCount} files/folders, runtime ${result.runtimeAllowed ? 'allowed' : 'off'}`,
+    `Package: ${result.package}`,
+    `Advanced focus paths: ${focus}`,
+    `Output folder: ${result.outputDir}`,
+    'Generated:',
+    formatFileList(result.files.map((file) => path.relative(result.outputDir, file))),
+    'What to do next:',
+    `  1. Review ${result.next.reviewReadme}`,
+    `  2. Check evidence at ${result.next.reviewEvidence}`,
+    '  3. If the drafts look sane, run the Codex command only when you want AI to rewrite/enrich them:',
+    `     ${result.next.codexExecute}`,
+    'Nothing was applied to the source repo outside .repoglow/.',
+    'Use --json if you need machine-readable output.',
+  ].join('\n');
+}
+
+function formatCodexResult(result) {
+  if (result.dryRun) {
+    return [
+      'RepoGlow Codex dry run.',
+      'No code was sent to Codex and no files were changed.',
+      `Codex detected: ${result.codex.version}`,
+      'RepoGlow already uses the whole folder as the source repo. --include is only an advanced focus hint.',
+      'Prompt that would be sent:',
+      result.prompt,
+      'To actually run Codex, repeat the command with --execute:',
+      `  ${result.cliCommand} --execute`,
+      'Use --json if you need machine-readable output.',
+    ].join('\n');
+  }
+  return `RepoGlow Codex execution finished with exit code ${result.code}.`;
+}
+
+function printResult(result, options, formatter) {
+  if (options.json) console.log(JSON.stringify(result, null, 2));
+  else console.log(formatter(result));
 }
 
 function printHelp() {
@@ -201,14 +387,16 @@ function printHelp() {
 Usage:
   node scripts/repoglow-cli.mjs doctor
   node scripts/repoglow-cli.mjs analyze <repo> --json
-  node scripts/repoglow-cli.mjs export <repo> --package overview --include src/App.jsx --no-run
-  node scripts/repoglow-cli.mjs codex <repo> --package launch --include src/App.jsx --execute
+  node scripts/repoglow-cli.mjs export <repo-folder> --package full --no-run
+  node scripts/repoglow-cli.mjs codex <repo-folder> --package full --no-run
+  node scripts/repoglow-cli.mjs export <repo-folder> --include src/App.jsx --no-run  # advanced focus hint
 
 Safety:
   Codex execution is dry-run by default. Add --execute to actually spawn codex exec.
   Runtime capture is off by default. Add --run only when the target project can be run safely.
-  --include can be repeated to prioritize individual files or folders.
-  Export writes proposed assets under .repoglow/ unless --output is provided.`);
+  The repo folder is the main input. --include is optional and only prioritizes specific files/folders.
+  Export writes proposed assets under .repoglow/ unless --output is provided.
+  Default output is human-readable. Add --json for machine-readable output.`);
 }
 
 async function runCodex(options) {
@@ -262,13 +450,13 @@ async function main() {
 
   if (options.command === 'codex' || options.command === 'present') {
     const result = await runCodex(options);
-    console.log(JSON.stringify(result, null, 2));
+    printResult(result, options, formatCodexResult);
     return;
   }
 
   if (options.command === 'export') {
     const result = await buildExportKit(options);
-    console.log(JSON.stringify(result, null, 2));
+    printResult(result, options, formatExportResult);
     return;
   }
 

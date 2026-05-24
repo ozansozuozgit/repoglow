@@ -143,8 +143,8 @@ function SourceStep({ analysis, repoPath, setRepoPath, outputPackage, setOutputP
         </div>
         <div className="fileScopeCard">
           <div>
-            <strong><Files size={17} /> Optional file scope</strong>
-            <p>Add specific files when the repo path is too broad or the best demo lives in a few files.</p>
+            <strong><Files size={17} /> Advanced focus files</strong>
+            <p>Usually skip this. RepoGlow uses the whole folder above. Add files only when you want to emphasize a route, README, or demo entrypoint.</p>
           </div>
           <label className="filePickButton">
             Choose files
@@ -254,9 +254,9 @@ function App() {
       </nav>
       <header className="hero">
         <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}>
-          <span className="eyebrow">CLI package + preview studio</span>
-          <h1>First choose the repo. Then choose files.</h1>
-          <p>RepoGlow is meant to be an npm CLI you run on a local repo, plus this browser preview/editor. Start with a repo path, optionally add important files, review evidence, then export drafts.</p>
+          <span className="eyebrow">Whole-folder repo kits</span>
+          <h1>Point RepoGlow at a folder. Get draft assets.</h1>
+          <p>The repo folder is the product input. RepoGlow statically scans that folder, writes draft assets into .repoglow/, and only runs Codex if you explicitly add --execute.</p>
           <div className="heroButtons">
             <button className="primaryButton" type="button" onClick={() => setActiveStep('source')}><Search size={19} />Start at step 1</button>
             <button className="secondaryButton" type="button" onClick={previewKit}><Rocket size={19} />Go to evidence preview</button>

@@ -3,7 +3,7 @@ export const OUTPUT_PACKAGES = [
   { value: 'architecture', label: 'Architecture explainer', description: 'Evidence-linked system map and narrated technical walkthrough.' },
   { value: 'video', label: 'Remotion video kit', description: 'Storyboard JSON plus a deterministic React video template.' },
   { value: 'launch', label: 'Launch kit', description: 'README assets, social copy, OG-card direction, and demo storyboard.' },
-  { value: 'full', label: 'Full presentation pack', description: 'Docs, diagram, storyboard, Remotion preview, Codex brief, and verification notes.' },
+  { value: 'full', label: 'Full presentation pack', description: 'README draft, evidence ledger, diagram, storyboard, Codex brief, and Remotion command.' },
 ];
 
 export const AI_BACKENDS = [
@@ -106,7 +106,7 @@ const STEPS = [
     number: '1',
     title: 'Choose source',
     short: 'Paste a local path or GitHub URL.',
-    body: 'RepoGlow starts static-first: it reads files and metadata without running the project.',
+    body: 'RepoGlow starts with the whole repo folder. It scans files and metadata without running the project.',
   },
   {
     id: 'proof',
@@ -155,8 +155,8 @@ export function buildCodexRun({ repoPath, outputPackage = 'overview', allowRunti
   const includeFlags = selectedFiles.map((file) => ` --include ${JSON.stringify(file.path)}`).join('');
   const cliCommand = `node scripts/repoglow-cli.mjs codex ${JSON.stringify(target)} --agent codex --package ${outputPackage} ${modeFlag}${includeFlags}`;
   const fileScope = selectedFiles.length
-    ? [`Extra user-selected files to prioritize:`, ...selectedFiles.map((file) => `- ${file.path}`)]
-    : ['No extra files were selected; infer the important files from the repo.'];
+    ? [`Advanced focus files to prioritize inside the repo:`, ...selectedFiles.map((file) => `- ${file.path}`)]
+    : ['No advanced focus files were selected. Use the whole repo folder as the source and infer the important files.'];
   const prompt = [
     `Analyze ${target} as a local RepoGlow presentation job.`,
     `Package: ${outputPackage}.`,
@@ -249,10 +249,10 @@ export function analyzeRepoGlowProject({ repoPath, outputPackage, aiBackend, all
     },
     ...(selectedFiles.length ? [{
       id: 'ev-006',
-      claim: `${selectedFiles.length} user-selected file${selectedFiles.length === 1 ? '' : 's'} will be prioritized in the kit.`,
+      claim: `${selectedFiles.length} advanced focus file${selectedFiles.length === 1 ? '' : 's'} will be prioritized in the kit.` ,
       confidence: 0.82,
       source: selectedFiles.slice(0, 3).map((file) => file.path).join(', '),
-      detail: 'Selected files are explicit scope hints; the CLI can include them in analysis and Codex briefs.',
+      detail: 'Focus files are optional hints. The selected folder remains the main repo source.',
     }] : []),
   ];
 
@@ -266,7 +266,7 @@ export function analyzeRepoGlowProject({ repoPath, outputPackage, aiBackend, all
       package: selectedPackage,
       backend: selectedBackend,
       score: 86,
-      summary: `RepoGlow turns a repo into an honest launch kit: proof, architecture, README draft, storyboard JSON, optional Codex prompt, and Remotion preview.${selectedFiles.length ? ` ${selectedFiles.length} extra file${selectedFiles.length === 1 ? '' : 's'} selected for priority evidence.` : ''}`,
+      summary: `RepoGlow turns the selected repo folder into an honest launch kit: proof, architecture, README draft, storyboard JSON, optional Codex prompt, and Remotion preview.${selectedFiles.length ? ` ${selectedFiles.length} advanced focus file${selectedFiles.length === 1 ? '' : 's'} selected for priority evidence.` : ''}`,
     },
     steps: STEPS,
     files: [...selectedFiles, ...SAMPLE_FILES],
@@ -302,7 +302,7 @@ export function analyzeRepoGlowProject({ repoPath, outputPackage, aiBackend, all
     ],
     exportManifest: buildExportManifest({ repoPath: normalizedPath, outputPackage, aiBackend, allowRuntime, includedFiles: selectedFiles }),
     honesty: [
-      'The browser app shows deterministic preview data; local scanning happens through the CLI.',
+      'The repo folder is the main input; advanced focus files are optional.',
       'Codex is dry-run-first and requires explicit --execute.',
       'Remotion renders from storyboard data; RepoGlow does not claim AI-generated video magic.',
       'Runtime capture is optional and off by default.',
