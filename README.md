@@ -73,17 +73,20 @@ This writes proposed files under `.repoglow/`, including:
 - `README.proposed.md`
 - `diagram.mmd`
 - `storyboard.json`
+- `remotion-props.json`
 - `codex-brief.txt`
 - `remotion-render-command.txt`
 ## Remotion
-Render a still preview from the storyboard-backed composition:
+RepoGlow's Remotion renderer lives in the RepoGlow package, not inside the target repo. Exports now include `remotion-props.json` plus a command that runs the RepoGlow renderer and writes the preview back into the target repo's `.repoglow/` folder.
+Render a still preview for the current RepoGlow project:
 ```bash
 PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npm run remotion:still
 ```
-Render the full MP4:
+Render the full MP4 for the current RepoGlow project:
 ```bash
 PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npm run remotion:render
 ```
-Remotion is an output lane, not the whole app. RepoGlow remains the planning/editor cockpit; Remotion turns the exported storyboard into real video assets.
+For another repo, use that repo's generated `.repoglow/remotion-render-command.txt`. It passes the exported storyboard props into the RepoGlow Remotion composition and writes `remotion-preview.png` next to the other artifacts.
+Remotion is an output lane, not the whole app. RepoGlow remains the planning/editor cockpit; Remotion turns exported storyboard data into real video assets.
 ## Current prototype boundary
 The CLI now scans a whole local folder recursively, ignoring obvious dependency/build output directories. It is still a shallow static analyzer: it records file paths, manifests, README presence, scripts, and source-file signals, but it does not yet deeply parse ASTs, run the app, inspect screenshots, or generate polished final copy. Runtime capture is off by default, and AI execution is never automatic.

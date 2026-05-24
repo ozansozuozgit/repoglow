@@ -164,7 +164,10 @@ export function buildCodexRun({ repoPath, outputPackage = 'overview', allowRunti
     `Design stance: ${style}.`,
     ...fileScope,
     'Return evidence-grounded JSON plus proposed README, diagram, storyboard, and launch copy.',
-    'Every meaningful claim must cite a source path or carry an uncertainty label.',
+    'Public-facing README and launch copy must read like polished product copy: no inline [source: ...] brackets, no citation clutter, no generic AI brochure tone.',
+    'Put citations, confidence, and uncertainty in evidence.json / analysis.json. The public copy can have a short "What this is based on" section, but it should not cite every sentence.',
+    'Storyboard JSON must match the Remotion schema: { title, subtitle, durationSeconds, scenes: [{ id, title, seconds, visual, proof, confidence }] }. Do not use headline/claimSources-only scene objects.',
+    'Every meaningful claim must be backed in the evidence files by a source path or carry an uncertainty label.',
     'Write only proposed assets under .repoglow/ unless explicitly told otherwise.',
   ].join('\n');
 
@@ -177,8 +180,15 @@ export function buildCodexRun({ repoPath, outputPackage = 'overview', allowRunti
   };
 }
 
-export function buildRemotionRenderCommand({ outputDir = '.repoglow', composition = 'RepoGlowLaunch', frame = 45 } = {}) {
-  return `npm run remotion:still -- --frame=${frame} --output=${outputDir}/remotion-preview.png # composition: ${composition}`;
+function shellQuote(value) {
+  return `'${String(value).replaceAll("'", "'\\''")}'`;
+}
+
+export function buildRemotionRenderCommand({ rendererRoot = '.', outputDir = '.repoglow', outputFile, propsFile, composition = 'RepoGlowLaunch', frame = 45 } = {}) {
+  const out = outputFile ?? `${outputDir}/remotion-preview.png`;
+  const prefix = rendererRoot && rendererRoot !== '.' ? `cd ${shellQuote(rendererRoot)} && ` : '';
+  const props = propsFile ? ` --props=${shellQuote(propsFile)}` : '';
+  return `${prefix}PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npx remotion still src/remotion/index.jsx ${composition} ${shellQuote(out)} --frame=${frame} --overwrite${props}`;
 }
 
 export function buildExportManifest({ repoPath, outputPackage, aiBackend, allowRuntime, includedFiles = [] }) {
@@ -200,6 +210,7 @@ export function buildExportManifest({ repoPath, outputPackage, aiBackend, allowR
       '.repoglow/README.proposed.md',
       '.repoglow/diagram.mmd',
       '.repoglow/storyboard.json',
+      '.repoglow/remotion-props.json',
       '.repoglow/remotion-render-command.txt',
     ],
   };

@@ -277,7 +277,13 @@ function proposedReadme(analysis) {
   const focus = analysis.exportManifest.includedFiles.length
     ? analysis.exportManifest.includedFiles.map((file) => `- ${file}`).join('\n')
     : '- None. RepoGlow used the whole folder as the source.';
-  return `# ${analysis.repo.name}\n\n${analysis.repo.summary}\n\n## RepoGlow launch summary\n\n- Source folder: ${analysis.repo.path}\n- Package: ${analysis.repo.package.label}\n- Mode: ${analysis.repo.status}\n- Static scan size: ${analysis.repo.scannedFileCount ?? analysis.files.length} files/folders\n- Runtime capture: ${analysis.exportManifest.runtimeAllowed ? 'allowed' : 'off by default'}\n\n## Advanced focus paths\n\n${focus}\n\n## Evidence-backed claims\n\n${analysis.evidence.map((item) => `- ${item.claim} (${Math.round(item.confidence * 100)}%, source: ${item.source})`).join('\n')}\n\n## Proposed assets\n\n${analysis.artifacts.map((item) => `- ${item.title}: ${item.plain}`).join('\n')}\n`;
+  const strongestClaims = analysis.evidence
+    .filter((item) => item.confidence >= 0.74)
+    .slice(0, 4)
+    .map((item) => `- ${item.claim}`)
+    .join('\n');
+
+  return `# ${analysis.repo.name}\n\n${analysis.repo.name} was scanned as a whole repo folder and packaged into a draft launch kit. Treat this as a starting point: useful for positioning, README structure, diagrams, and video/storyboard ideas, but not a replacement for a human product edit.\n\n## One-minute summary\n\n${analysis.repo.summary}\n\n## What RepoGlow generated\n\n- A cleaner README draft\n- An evidence ledger for checking claims\n- A Mermaid diagram\n- A storyboard JSON file\n- A Remotion props file and render command\n- A dry-run Codex brief\n\n## Best supported claims\n\n${strongestClaims || '- No high-confidence claims were found in the static scan.'}\n\n## Advanced focus paths\n\n${focus}\n\n## What this is based on\n\nRepoGlow looked at the local folder, package metadata, README text, detected source files, and the selected package mode. Detailed sources and confidence scores are in \`.repoglow/evidence.json\` and \`.repoglow/analysis.json\`.\n\n## Caveat\n\nRuntime capture was ${analysis.exportManifest.runtimeAllowed ? 'allowed' : 'off'}, so this draft should not claim screenshots, live UI behavior, or app performance unless another verification pass confirms them.\n`;
 }
 
 function mermaidDiagram(analysis) {
@@ -295,13 +301,20 @@ export async function buildExportKit(options) {
     includedFiles: analysis.staticInspection.selectedFiles,
   });
   const codexRun = buildCodexRun({ repoPath: analysis.repo.path, outputPackage: options.package, allowRuntime: options.run, style: options.style, includedFiles: analysis.staticInspection.selectedFiles });
-  const renderCommand = buildRemotionRenderCommand({ outputDir: '.repoglow' });
+  const remotionProps = { storyboard: DEFAULT_STORYBOARD };
+  const rendererRoot = path.resolve(new URL('..', import.meta.url).pathname);
+  const renderCommand = buildRemotionRenderCommand({
+    rendererRoot,
+    outputFile: path.join(outputDir, 'remotion-preview.png'),
+    propsFile: path.join(outputDir, 'remotion-props.json'),
+  });
 
   await mkdir(outputDir, { recursive: true });
   const writes = {
     'analysis.json': analysis,
     'evidence.json': analysis.evidence,
     'storyboard.json': DEFAULT_STORYBOARD,
+    'remotion-props.json': remotionProps,
     'export-manifest.json': manifest,
     'README.proposed.md': proposedReadme(analysis),
     'diagram.mmd': mermaidDiagram(analysis),

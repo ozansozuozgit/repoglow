@@ -36,7 +36,7 @@ assert.ok(result.exportManifest.includedFiles.includes('src/App.jsx'), 'expected
 assert.ok(result.honesty.some((item) => item.includes('Codex is dry-run-first')), 'expected Codex safety honesty note');
 assert.equal(result.remotion.compositionId, 'RepoGlowLaunch');
 assert.equal(DEFAULT_STORYBOARD.scenes.length, 4);
-assert.match(buildRemotionRenderCommand(), /remotion:still/);
+assert.match(buildRemotionRenderCommand(), /npx remotion still/);
 assert.equal(confidenceClass(0.9), 'high');
 assert.equal(confidenceClass(0.7), 'medium');
 assert.equal(confidenceClass(0.4), 'low');
@@ -86,6 +86,7 @@ try {
   assert.equal(exportResult.ok, true);
   assert.ok(exportResult.files.some((file) => file.endsWith('storyboard.json')));
   assert.ok(exportResult.files.some((file) => file.endsWith('remotion-render-command.txt')));
+  assert.ok(exportResult.files.some((file) => file.endsWith('remotion-props.json')));
   const exportedAnalysis = JSON.parse(await readFile(path.join(tempDir, 'analysis.json'), 'utf8'));
   assert.ok(exportedAnalysis.exportManifest.includedFiles.includes('src/main.jsx'), 'expected export manifest include');
   await stat(path.join(tempDir, 'README.proposed.md'));
