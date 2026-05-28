@@ -1,95 +1,230 @@
 # RepoGlow
-RepoGlow is a local-first presentation studio for codebases. You point it at a repo folder, and it writes proposed launch/presentation assets under `.repoglow/`: README draft, evidence ledger, optional Understand-Anything evidence summary, architecture diagram, storyboard JSON, Codex brief, and Remotion render command.
-The main input is the whole repo folder. Advanced focus files are optional hints, not a separate required step.
-## How it works
-1. Choose a source repo folder, for example `~/programming-files/my-app`.
-2. Run export. RepoGlow statically scans that folder without running the project by default.
-3. Review the generated drafts in `.repoglow/`.
-4. Optionally run Codex with `--execute` if you want an AI pass to enrich/rewrite the drafts.
-5. Optionally render the exported storyboard through Remotion.
-If the target repo already contains `.understand-anything/intermediate/domain-context.json`, `.understand-anything/domain-graph.json`, or `.understand-anything/knowledge-graph.json`, RepoGlow imports those as backstage evidence. It uses them to improve focus-file selection and writes `understand-evidence.json`; it does not put graph jargon into the public README/video.
-## The basic command
-```bash
-PATH=/opt/homebrew/bin:/usr/local/bin:$PATH node scripts/repoglow-cli.mjs export "/path/to/another/repo" --package full --no-run
+
+RepoGlow is a local-first CLI for turning a repo with a weak README into a cleaner, GitHub-safe README preview.
+
+Give it a local folder or public GitHub repo. It scans the project, keeps evidence and debug files private under `.repoglow/cache/`, and writes one reviewable result:
+
+```text
+README.proposed.md
+repoglow-assets/
+  <project>-product-demo.svg
+  <project>-screen-tour.svg
 ```
-That is the normal path. You do not need to choose individual files.
-## Advanced focus files
-Use `--include` only when you want to nudge RepoGlow toward a specific file or folder inside the repo:
+
+It does not replace `README.md` unless you explicitly run with `--apply`.
+
+## What It Does
+
+- Scans package metadata, scripts, README text, support files, source files, UI labels, routes, CLI entrypoints, tests, and style signals.
+- Chooses a README shape for the repo: app/platform, CLI, library/toolkit, agent skill pack, course, resource list, or general project.
+- Generates a proposed README with a first-use path, product tour, useful support sections, and project-specific SVG assets.
+- Writes review artifacts, quality checks, evidence, prompts, runtime notes, and renderer files to `.repoglow/cache/`.
+- Keeps agent execution optional and dry-run-first.
+
+## Install From Source
+
+This repo is package-shaped, but the safest public flow right now is to run it from a local checkout:
+
 ```bash
-PATH=/opt/homebrew/bin:/usr/local/bin:$PATH node scripts/repoglow-cli.mjs export "/path/to/another/repo" --package full --include src/App.jsx --include README.md --no-run
+git clone https://github.com/ozansozuozgit/repoglow.git
+cd repoglow
+npm install
+npm link
 ```
-This still scans the whole repo folder. The included paths are just priority hints for evidence and Codex prompts.
-## Codex bridge
-Dry run, no code sent, no files changed:
+
+After linking, the `repoglow` command points at `scripts/repoglow-cli.mjs`.
+
+## Basic Flow
+
+Preview another repo:
+
 ```bash
-PATH=/opt/homebrew/bin:/usr/local/bin:$PATH node scripts/repoglow-cli.mjs codex "/path/to/another/repo" --package full --no-run
+repoglow "/path/to/repo"
 ```
-Actually spawn Codex only when you explicitly want that:
+
+Preview the current folder:
+
 ```bash
-PATH=/opt/homebrew/bin:/usr/local/bin:$PATH node scripts/repoglow-cli.mjs codex "/path/to/another/repo" --package full --no-run --execute
+repoglow
 ```
-Codex is not required for export. Export creates deterministic draft files first; Codex is a later optional enrichment pass.
-## Package shape
-This should become an npm CLI package after the local workflow is useful and clear:
+
+Preview a public GitHub repo:
+
 ```bash
-npx repoglow export ./my-repo --package full --no-run
-npx repoglow codex ./my-repo --package full --no-run
+repoglow https://github.com/owner/repo
+repoglow gh:owner/repo
 ```
-The repo is package-shaped now (`bin.repoglow` exists), but do not optimize publishing until the whole-folder export output is actually useful.
-## What this prototype implements
-- Whole-folder static scan with dependency/build folders ignored
-- Human-readable CLI output by default; add `--json` for machine-readable output
-- Proposed asset export under `.repoglow/`
-- Optional Understand-Anything import for backstage repo understanding and validated focus-file hints
-- Advanced `--include` focus hints for specific files/folders
-- Dry-run-first Codex integration; `--execute` is required before spawning Codex
-- Remotion composition that renders `RepoGlowLaunch` from storyboard data
-- Simple Vite/React preview UI
-- Smoke tests covering data contracts, CLI parsing, export writers, and Remotion command contract
-## Run the preview UI
+
+GitHub inputs are cloned into `.repoglow/cache/clones/` before analysis. RepoGlow still does not run cloned code unless you opt into runtime capture.
+
+The normal command prints the files to review and the exact apply command:
+
+```text
+RepoGlow finished: README preview created.
+
+Real README changed: no
+Quality: PASS (100/100)
+
+Open the preview:
+  open '/path/to/repo/README.proposed.md'
+
+Open the generated visuals:
+  open '/path/to/repo/repoglow-assets'
+
+If it looks right, apply it with:
+  repoglow '/path/to/repo' --apply
+```
+
+Apply only after reviewing the result:
+
 ```bash
-PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npm install
-PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npm run dev -- --host 127.0.0.1 --port 5181 --strictPort
+repoglow "/path/to/repo" --apply
 ```
-## Build and test
+
+`--apply` replaces `README.md` from `README.proposed.md` and backs up the previous README to `.repoglow/cache/original-README.md`.
+
+## Output Layout
+
+Visible files:
+
+```text
+README.proposed.md
+repoglow-assets/<project>-product-demo.svg
+repoglow-assets/<project>-screen-tour.svg
+```
+
+Review and debug files:
+
+```text
+.repoglow/cache/README_PLAN.md
+.repoglow/cache/README_QUALITY.md
+.repoglow/cache/REVIEW_CHECKLIST.md
+.repoglow/cache/export-receipt.json
+.repoglow/cache/evidence.json
+.repoglow/cache/visual-evidence.json
+.repoglow/cache/runtime-capture-plan.md
+.repoglow/cache/runtime-capture-result.md
+.repoglow/cache/codex-brief.txt
+.repoglow/cache/agent-brief.txt
+.repoglow/cache/remotion-props.json
+```
+
+The cache is there for inspection, troubleshooting, and agent handoff. The product surface is still the README preview plus assets.
+
+## Modes
+
 ```bash
-PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npm run test:smoke
-PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npm run build
+repoglow "/path/to/repo" --mode standard
+repoglow "/path/to/repo" --mode visual
+repoglow "/path/to/repo" --mode minimal
 ```
-## CLI examples
-Check local Codex availability:
+
+- `standard`: default full README glow-up with a product intro and screen tour.
+- `visual`: lighter README polish centered on product visuals.
+- `minimal`: conservative starter README for weak, empty, or unclear repos.
+
+`--package` still works as a deprecated alias for `--mode`.
+
+## Focus Hints
+
+RepoGlow scans the whole folder by default. Use `--include` only when you want to push the README toward a specific route, CLI entrypoint, README section, or demo file:
+
 ```bash
-PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npm run repoglow:doctor
+repoglow "/path/to/repo" --include src/App.jsx
 ```
-Analyze as JSON:
+
+Unsafe include paths that escape the repo are rejected.
+
+## Screenshots And Runtime Capture
+
+RepoGlow is static-first. That means the default run does not install dependencies, start servers, sign into accounts, or capture private app state.
+
+If you already have a safe screenshot, import it:
+
 ```bash
-PATH=/opt/homebrew/bin:/usr/local/bin:$PATH node scripts/repoglow-cli.mjs analyze . --json
+repoglow "/path/to/repo" --screenshot ~/Desktop/safe-demo.png
 ```
-Export proposed assets locally:
+
+If the app is already running on localhost, capture that page:
+
 ```bash
-PATH=/opt/homebrew/bin:/usr/local/bin:$PATH node scripts/repoglow-cli.mjs export . --package full --no-run
+repoglow "/path/to/repo" --capture-url http://localhost:3000
 ```
-This writes proposed files under `.repoglow/`, including:
-- `analysis.json`
-- `evidence.json`
-- `understand-evidence.json`
-- `README.proposed.md`
-- `diagram.mmd`
-- `storyboard.json`
-- `remotion-props.json`
-- `codex-brief.txt`
-- `remotion-render-command.txt`
-## Remotion
-RepoGlow's Remotion renderer lives in the RepoGlow package, not inside the target repo. Exports now include `remotion-props.json` plus a command that runs the RepoGlow renderer and writes the preview back into the target repo's `.repoglow/` folder.
-Render a still preview for the current RepoGlow project:
+
+If the repo has a detectable start command and can run safely with demo data, allow RepoGlow to try a short local runtime capture:
+
 ```bash
-PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npm run remotion:still
+repoglow "/path/to/repo" --run
 ```
-Render the full MP4 for the current RepoGlow project:
+
+Runtime capture only reads localhost URLs. Captured HTML stays in `.repoglow/cache/`, while safe screenshots are copied into `repoglow-assets/` and referenced from `README.proposed.md`.
+
+## Optional Agent Pass
+
+The export works without an AI agent. When you want Codex or Cursor to polish the generated README assets from the actual target repo source, run an agent pass after the first preview:
+
 ```bash
-PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npm run remotion:render
+repoglow "/path/to/repo" --agent codex --execute --yes
+repoglow "/path/to/repo" --agent cursor --execute --yes
 ```
-For another repo, use that repo's generated `.repoglow/remotion-render-command.txt`. It passes the exported storyboard props into the RepoGlow Remotion composition and writes `remotion-preview.png` next to the other artifacts.
-Remotion is an output lane, not the whole app. RepoGlow remains the planning/editor cockpit; Remotion turns exported storyboard data into real video assets.
-## Current prototype boundary
-The CLI now scans a whole local folder recursively, ignoring obvious dependency/build output directories. It is still a shallow static analyzer: it records file paths, manifests, README presence, scripts, and source-file signals. If Understand-Anything artifacts are present, RepoGlow imports them as optional evidence and validates graph-derived file paths before using them as focus hints. It does not yet run a full AST pipeline, run the app, inspect screenshots, or generate polished final copy. Runtime capture is off by default, and AI execution is never automatic.
+
+Agent execution is intentionally separate from `--apply`. Review the agent-polished `README.proposed.md` and assets first, then run `--apply` in a separate command if the result is accurate.
+
+For a dry-run prompt without executing an agent:
+
+```bash
+repoglow codex "/path/to/repo" --mode standard --no-run
+repoglow agent "/path/to/repo" --agent cursor --mode standard --no-run
+```
+
+## Agent Skill Brief
+
+Create a repo-specific instruction file for another coding agent:
+
+```bash
+repoglow skill "/path/to/repo"
+```
+
+This writes `.repoglow/cache/REPOGLOW_AGENT_SKILL.md`.
+
+## Preview App
+
+RepoGlow also includes a Vite preview UI for inspecting the workflow model:
+
+```bash
+npm install
+npm run dev -- --host 127.0.0.1 --port 5181 --strictPort
+```
+
+The browser UI is a deterministic preview. Real filesystem access and writes happen through the CLI.
+
+## Build And Test
+
+```bash
+npm run test:smoke
+npm run build
+```
+
+Useful local commands:
+
+```bash
+npm run repoglow:doctor
+npm run repoglow:analyze
+npm run repoglow:export
+npm run repoglow:codex:dry
+```
+
+## Current Boundaries
+
+RepoGlow is useful as a local README preview pipeline, but it is still early:
+
+- Static analysis is improving, but it is not a full AST or runtime understanding system.
+- Runtime capture is opt-in and local-only.
+- Generated screenshots and SVGs use safe mock data unless you provide safe screenshots.
+- Agent adapters beyond Codex and Cursor are roadmap placeholders.
+- Remotion files are internal renderer support, not the main product surface.
+- The generated README should still be reviewed by the repo owner before publishing.
+
+## Product Rule
+
+RepoGlow produces one README result. Anything extra must either make that README better or stay hidden.

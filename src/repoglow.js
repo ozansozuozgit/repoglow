@@ -1,22 +1,34 @@
 export const OUTPUT_PACKAGES = [
-  { value: 'overview', label: 'Repo overview kit', description: 'README hero, architecture summary, and launch-ready one-liner.' },
-  { value: 'architecture', label: 'Architecture explainer', description: 'Evidence-linked system map and narrated technical walkthrough.' },
-  { value: 'video', label: 'Remotion video kit', description: 'Storyboard JSON plus a deterministic React video template.' },
-  { value: 'launch', label: 'Launch kit', description: 'README assets, social copy, OG-card direction, and demo storyboard.' },
-  { value: 'full', label: 'Full presentation pack', description: 'README draft, evidence ledger, diagram, storyboard, Codex brief, and Remotion command.' },
+  { value: 'standard', label: 'Standard README glow-up', description: 'A polished README preview with intro and screen-tour assets.' },
+  { value: 'visual', label: 'Visual polish only', description: 'Keep the README mostly intact and add GitHub-safe product visuals.' },
+  { value: 'minimal', label: 'Minimal README starter', description: 'A clean starter README for empty, weak, or unclear projects.' },
 ];
 
+const PACKAGE_ALIASES = {
+  overview: 'standard',
+  launch: 'standard',
+  full: 'standard',
+  architecture: 'visual',
+  video: 'visual',
+};
+
+export function resolveOutputPackage(value = 'standard') {
+  const normalized = PACKAGE_ALIASES[value] ?? value;
+  return OUTPUT_PACKAGES.find((item) => item.value === normalized) ?? OUTPUT_PACKAGES[0];
+}
+
 export const AI_BACKENDS = [
-  { value: 'codex', label: 'Codex CLI', note: 'Local dry-run bridge using the user\'s Codex subscription/session.' },
-  { value: 'claude', label: 'Claude Code', note: 'Optional repo reasoning through Claude Code CLI.' },
-  { value: 'openrouter', label: 'OpenRouter', note: 'Hosted model routing when API keys are preferred.' },
-  { value: 'local', label: 'Local/Ollama', note: 'Offline-friendly mode for private or low-risk drafting.' },
+  { value: 'codex', label: 'Codex CLI', implemented: true, note: 'Optional local rewrite pass after the README preview exists.' },
+  { value: 'cursor', label: 'Cursor CLI', implemented: true, note: 'Optional local rewrite pass after the README preview exists.' },
+  { value: 'claude', label: 'Claude Code', implemented: false, note: 'Roadmap adapter. README export still works without it.' },
+  { value: 'openrouter', label: 'OpenRouter', implemented: false, note: 'Roadmap adapter for hosted model routing.' },
+  { value: 'local', label: 'Local/Ollama', implemented: false, note: 'Roadmap adapter for offline-friendly drafting.' },
 ];
 
 export const DESIGN_STANCE = {
-  name: 'Simple wizard, playful editorial',
-  why: 'The user should know where to start in five seconds: pick repo, review proof, export kit.',
-  avoids: ['dense dark dashboard', 'metric wall', 'fake video magic', 'hidden AI execution'],
+  name: 'README glow-up, GitHub-safe, low hassle',
+  why: 'The user should get one obvious result: a README preview that makes the repo easier to scan and want to try.',
+  avoids: ['presentation package sprawl', 'visible evidence cockpit', 'render-engine choices', 'hidden AI execution'],
 };
 
 export function normalizeIncludedFiles(includedFiles = []) {
@@ -35,94 +47,94 @@ export function normalizeIncludedFiles(includedFiles = []) {
     .slice(0, 24);
 }
 
+function assetSlug(value) {
+  return String(value ?? '')
+    .replace(/^@/, '')
+    .replace(/[^a-zA-Z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .toLowerCase()
+    .slice(0, 56) || 'project';
+}
+
 export const CODEX_BRIDGE = {
-  status: 'Dry-run bridge ready',
+  status: 'Optional rewrite bridge ready',
   npmDoctor: 'npm run repoglow:doctor',
-  npmDryRun: 'npm run repoglow:codex:dry -- --repo ./project --package overview',
+  npmDryRun: 'npm run repoglow:codex:dry -- --repo ./project --mode standard --no-run',
   contract: [
-    'Runs locally and never requires GitHub OAuth for the baseline.',
-    'Prints the exact Codex prompt before execution.',
-    'Requires --execute before spawning Codex.',
-    'Keeps runtime capture off unless --run is explicitly provided.',
+    'Export works without any AI agent.',
+    'The visible result is README.proposed.md plus repoglow-assets/.',
+    'Agent execution is dry-run-first and requires --execute --yes.',
+    'Cache/evidence/debug files stay under .repoglow/cache/.',
   ],
   guardrails: [
     'Dry-run is default so project context is not sent accidentally.',
-    'Every meaningful claim must cite a source path or carry uncertainty.',
-    'Generated files go under .repoglow/ before touching the user project.',
+    'Public README copy should stay human and citation-light.',
+    'Evidence and uncertainty stay in cache files unless the user asks to inspect them.',
   ],
 };
 
 export const DEFAULT_STORYBOARD = {
-  title: 'RepoGlow launch kit',
-  subtitle: 'Turn a repo into a human product story, with evidence kept behind the scenes.',
-  durationSeconds: 30,
-  cta: 'Show the moment, then show the proof.',
-  demoActions: ['Name the user moment', 'Show the first useful outcome', 'Give one clear next step'],
+  title: 'RepoGlow README preview',
+  subtitle: 'A GitHub-safe README glow-up with evidence kept behind the scenes.',
+  durationSeconds: 18,
+  cta: 'Preview the README, then apply only if it looks right.',
+  demoActions: ['Confirm what the repo is', 'Preview the README', 'Apply when ready'],
   scenes: [
     {
-      id: 'problem',
-      title: 'The moment it solves',
+      id: 'identity',
+      title: 'Confirm the project',
+      seconds: 5,
+      visual: 'RepoGlow starts by identifying the repo type, purpose, and first useful path.',
+      proof: 'Evidence stays in .repoglow/cache/.',
+      confidence: 'High',
+    },
+    {
+      id: 'readme',
+      title: 'Generate one README result',
       seconds: 7,
-      visual: 'Someone opens a repo and wants to know what it is, why it matters, and what to try first.',
-      proof: 'Source files and docs stay in the evidence layer.',
+      visual: 'The output is a readable README preview with an intro demo and screen tour generated from repo signals.',
+      proof: 'Visible files are README.proposed.md and repoglow-assets/.',
       confidence: 'High',
     },
     {
-      id: 'product',
-      title: 'The simple promise',
-      seconds: 8,
-      visual: 'RepoGlow turns scattered repo evidence into a clean README, launch copy, diagram, and video brief.',
-      proof: 'Generated assets are proposed under .repoglow/.',
-      confidence: 'High',
-    },
-    {
-      id: 'loop',
-      title: 'The useful loop',
-      seconds: 9,
-      visual: 'Understand the promise → see the workflow → check the proof → take the next step',
-      proof: 'Public copy stays human; evidence files carry citations.',
-      confidence: 'Medium',
-    },
-    {
-      id: 'cta',
-      title: 'Show the moment, then show the proof.',
+      id: 'apply',
+      title: 'Keep control',
       seconds: 6,
-      visual: 'Not a tech-stack tour. Not a pile of source terms. A product story people can follow.',
-      proof: 'No source repo is modified by default.',
+      visual: 'Nothing overwrites the real README until the user chooses to apply it.',
+      proof: 'Generated files are proposed by default.',
       confidence: 'High',
     },
   ],
 };
 
 const SAMPLE_FILES = [
-  { path: 'package.json', kind: 'manifest', signal: 'Vite, React, CLI scripts, local-first prototype', confidence: 0.95 },
-  { path: 'src/main.jsx', kind: 'app shell', signal: 'Guided three-step RepoGlow experience', confidence: 0.92 },
-  { path: 'src/repoglow.js', kind: 'data model', signal: 'Deterministic app, CLI, Codex, and Remotion contracts', confidence: 0.9 },
-  { path: 'scripts/repoglow-cli.mjs', kind: 'CLI bridge', signal: 'Doctor, analyze, export, and Codex dry-run commands', confidence: 0.82 },
-  { path: 'src/remotion/RepoGlowLaunch.jsx', kind: 'video renderer', signal: 'Storyboard JSON rendered through deterministic Remotion composition', confidence: 0.78 },
+  { path: 'package.json', kind: 'manifest', signal: 'Project metadata and scripts', confidence: 0.9 },
+  { path: 'README.md', kind: 'documentation', signal: 'Existing README copy to improve or preserve', confidence: 0.86 },
+  { path: 'src/main.jsx', kind: 'source', signal: 'App entrypoint signal for README framing', confidence: 0.82 },
+  { path: 'scripts/repoglow-cli.mjs', kind: 'source', signal: 'CLI/export behavior', confidence: 0.78 },
 ];
 
 const STEPS = [
   {
     id: 'source',
     number: '1',
-    title: 'Choose source',
-    short: 'Paste a local path or GitHub URL.',
-    body: 'RepoGlow starts with the whole repo folder. It scans files and metadata without running the project.',
+    title: 'Choose repo',
+    short: 'Paste a local folder path.',
+    body: 'RepoGlow scans the repo without running it by default.',
   },
   {
     id: 'proof',
     number: '2',
-    title: 'Review evidence',
-    short: 'Check claims, sources, and confidence.',
-    body: 'Claims are source-linked, confidence-labeled, and explicit about missing evidence before export.',
+    title: 'Confirm fit',
+    short: 'Check what RepoGlow thinks this is.',
+    body: 'Review the detected project identity, useful files, and any uncertainty before generating copy.',
   },
   {
     id: 'export',
     number: '3',
-    title: 'Export kit',
-    short: 'Write proposed assets under .repoglow/.',
-    body: 'README draft, architecture diagram, storyboard JSON, Codex brief, and Remotion render command stay local.',
+    title: 'Preview README',
+    short: 'Write one proposed README result.',
+    body: 'The visible result is README.proposed.md plus repoglow-assets/. Internals stay hidden in .repoglow/cache/.',
   },
 ];
 
@@ -150,125 +162,193 @@ export function confidenceStats(evidence) {
   };
 }
 
-export function buildCodexRun({ repoPath, outputPackage = 'overview', allowRuntime = false, style = 'simple friendly launch kit, source-grounded, no dashboard slop', includedFiles = [] }) {
+export function buildCodexRun({ repoPath, outputPackage = 'standard', allowRuntime = false, style = 'GitHub-safe README glow-up, one visible result, no asset sprawl', includedFiles = [], visibleFiles = [] }) {
   const target = repoPath?.trim() || './project';
+  const selectedPackage = resolveOutputPackage(outputPackage);
   const selectedFiles = normalizeIncludedFiles(includedFiles);
+  const assetList = visibleFiles.length
+    ? visibleFiles.join(', ')
+    : 'README.proposed.md and project-specific SVGs under repoglow-assets/';
   const modeFlag = allowRuntime ? '--run' : '--no-run';
   const includeFlags = selectedFiles.map((file) => ` --include ${JSON.stringify(file.path)}`).join('');
-  const cliCommand = `node scripts/repoglow-cli.mjs codex ${JSON.stringify(target)} --agent codex --package ${outputPackage} ${modeFlag}${includeFlags}`;
+  const cliCommand = `node scripts/repoglow-cli.mjs codex ${JSON.stringify(target)} --agent codex --mode ${selectedPackage.value} ${modeFlag}${includeFlags}`;
   const fileScope = selectedFiles.length
     ? [`Advanced focus files to prioritize inside the repo:`, ...selectedFiles.map((file) => `- ${file.path}`)]
     : ['No advanced focus files were selected. Use the whole repo folder as the source and infer the important files.'];
   const prompt = [
-    `Analyze ${target} as a local RepoGlow presentation job.`,
-    `Package: ${outputPackage}.`,
-    `Mode: ${allowRuntime ? 'runtime capture is allowed if safe' : 'do not execute the target project'}.`,
+    `Analyze ${target} as a local RepoGlow README glow-up job.`,
+    `Mode: ${selectedPackage.value}.`,
+    `Runtime: ${allowRuntime ? 'runtime capture is allowed if safe' : 'do not execute the target project'}.`,
     `Design stance: ${style}.`,
     ...fileScope,
-    'Return evidence-grounded JSON plus proposed README, diagram, storyboard, and launch copy.',
-    'Public-facing README and launch copy must read like polished product copy: no inline [source: ...] brackets, no citation clutter, no generic AI brochure tone.',
-    'Put citations, confidence, and uncertainty in evidence.json / analysis.json. The public copy can have a short "What this is based on" section, but it should not cite every sentence.',
-    'Storyboard JSON must match the Remotion schema: { title, subtitle, durationSeconds, scenes: [{ id, title, seconds, visual, proof, confidence }] }. Do not use headline/claimSources-only scene objects.',
-    'Every meaningful claim must be backed in the evidence files by a source path or carry an uncertainty label.',
-    'Write only proposed assets under .repoglow/ unless explicitly told otherwise.',
+    'Return a polished, GitHub-safe README preview and supporting assets only.',
+    `Visible outputs should be ${assetList} when the repo has enough concrete product/API signal.`,
+    'Put citations, confidence, uncertainty, prompts, and debug details under .repoglow/cache/.',
+    'Do not create launch kits, social copy, decks, microsites, or multiple package folders unless explicitly requested.',
+    'Public README copy must be useful, specific to the repo, and citation-light.',
+    'Every meaningful claim must be backed in cache evidence by a source path or carry an uncertainty label.',
   ].join('\n');
 
   return {
+    backend: 'codex',
     target,
     mode: allowRuntime ? 'Runtime capture allowed' : 'Static-first / no runtime',
     command: `codex exec --full-auto ${JSON.stringify(prompt)}`,
     cliCommand,
     prompt,
+    executeHint: `${cliCommand} --execute --yes`,
   };
+}
+
+export function buildCursorRun({ repoPath, outputPackage = 'standard', allowRuntime = false, style = 'GitHub-safe README glow-up, one visible result, no asset sprawl', includedFiles = [] }) {
+  const target = repoPath?.trim() || './project';
+  const selectedPackage = resolveOutputPackage(outputPackage);
+  const selectedFiles = normalizeIncludedFiles(includedFiles);
+  const includeFlags = selectedFiles.map((file) => ` --include ${JSON.stringify(file.path)}`).join('');
+  const fileScope = selectedFiles.length
+    ? [`Advanced focus files to prioritize inside the repo:`, ...selectedFiles.map((file) => `- ${file.path}`)]
+    : ['No advanced focus files were selected. Use the whole repo folder as the source and infer the important files.'];
+  const prompt = [
+    `You are Cursor CLI working on a RepoGlow README glow-up for ${target}.`,
+    `Mode: ${selectedPackage.value}.`,
+    `Runtime: ${allowRuntime ? 'runtime behavior may be described only after separate verification' : 'do not execute or claim runtime capture'}.`,
+    `Design stance: ${style}.`,
+    ...fileScope,
+    'Edit only README.proposed.md, repoglow-assets/, and .repoglow/cache/ unless the human explicitly asks for source changes.',
+    'Keep the README human, specific, and easy to scan. Hide evidence/debug detail in cache files.',
+    'Return changed files and verification notes. Never hide uncertainty.',
+  ].join('\n');
+  const cliCommand = `node scripts/repoglow-cli.mjs agent ${JSON.stringify(target)} --agent cursor --mode ${selectedPackage.value} ${allowRuntime ? '--run' : '--no-run'}${includeFlags}`;
+  const directCommand = `cursor-agent --print --mode plan --trust --workspace ${JSON.stringify(target)} ${JSON.stringify(prompt)}`;
+  return {
+    backend: 'cursor',
+    target,
+    mode: allowRuntime ? 'Runtime capture allowed' : 'Static-first / no runtime',
+    command: directCommand,
+    cliCommand,
+    prompt,
+    executeHint: `${cliCommand} --execute --yes`,
+  };
+}
+
+export function buildRoadmapAgentRun({ aiBackend = 'local', repoPath, outputPackage = 'standard', allowRuntime = false, includedFiles = [] }) {
+  const target = repoPath?.trim() || './project';
+  const selectedPackage = resolveOutputPackage(outputPackage);
+  const selectedFiles = normalizeIncludedFiles(includedFiles);
+  const backend = AI_BACKENDS.find((item) => item.value === aiBackend) ?? AI_BACKENDS.find((item) => item.value === 'local');
+  const cliCommand = `node scripts/repoglow-cli.mjs agent ${JSON.stringify(target)} --agent ${backend.value} --mode ${selectedPackage.value} ${allowRuntime ? '--run' : '--no-run'}${selectedFiles.map((file) => ` --include ${JSON.stringify(file.path)}`).join('')}`;
+  const prompt = [
+    `${backend.label} is not executable in this RepoGlow prototype yet.`,
+    `Export the README preview for ${target} first, then use this backend only as a roadmap placeholder.`,
+    'Use Codex CLI or Cursor CLI for executable local rewrite runs today.',
+  ].join('\n');
+  return {
+    backend: backend.value,
+    target,
+    mode: 'Export-only roadmap backend',
+    command: '',
+    cliCommand,
+    prompt,
+    executeHint: 'Not implemented. Re-run with --agent codex or --agent cursor for local execution.',
+    implemented: false,
+  };
+}
+
+export function buildAgentRun({ aiBackend = 'codex', ...options }) {
+  if (aiBackend === 'cursor') return buildCursorRun(options);
+  if (aiBackend === 'codex') return buildCodexRun(options);
+  return buildRoadmapAgentRun({ aiBackend, ...options });
 }
 
 function shellQuote(value) {
   return `'${String(value).replaceAll("'", "'\\''")}'`;
 }
 
-export function buildRemotionRenderCommand({ rendererRoot = '.', outputDir = '.repoglow', outputFile, propsFile, composition = 'RepoGlowLaunch', frame = 45 } = {}) {
+export function buildRemotionRenderCommand({ rendererRoot = '.', outputDir = '.repoglow/cache', outputFile, propsFile, composition = 'RepoGlowLaunch', frame = 45 } = {}) {
   const out = outputFile ?? `${outputDir}/remotion-preview.png`;
   const prefix = rendererRoot && rendererRoot !== '.' ? `cd ${shellQuote(rendererRoot)} && ` : '';
   const props = propsFile ? ` --props=${shellQuote(propsFile)}` : '';
   return `${prefix}PATH=/opt/homebrew/bin:/usr/local/bin:$PATH npx remotion still src/remotion/index.jsx ${composition} ${shellQuote(out)} --frame=${frame} --overwrite${props}`;
 }
 
-export function buildExportManifest({ repoPath, outputPackage, aiBackend, allowRuntime, includedFiles = [] }) {
+export function buildExportManifest({ repoPath, outputPackage, aiBackend, allowRuntime, includedFiles = [], visibleFiles = [] }) {
   const target = repoPath?.trim() || './project';
-  const pkg = OUTPUT_PACKAGES.find((item) => item.value === outputPackage) ?? OUTPUT_PACKAGES[0];
+  const pkg = resolveOutputPackage(outputPackage);
   const backend = AI_BACKENDS.find((item) => item.value === aiBackend) ?? AI_BACKENDS[0];
   const selectedFiles = normalizeIncludedFiles(includedFiles);
+  const slug = assetSlug(target.split('/').filter(Boolean).at(-1) || target);
   return {
-    version: 1,
+    version: 2,
     generatedBy: 'RepoGlow prototype',
     target,
-    package: pkg.value,
+    mode: pkg.value,
     backend: backend.value,
     runtimeAllowed: Boolean(allowRuntime),
     includedFiles: selectedFiles.map((file) => file.path),
-    files: [
-      '.repoglow/analysis.json',
-      '.repoglow/evidence.json',
-      '.repoglow/understand-evidence.json',
-      '.repoglow/README.proposed.md',
-      '.repoglow/launch-copy.md',
-      '.repoglow/diagram.mmd',
-      '.repoglow/storyboard.json',
-      '.repoglow/remotion-props.json',
-      '.repoglow/remotion-render-command.txt',
-      '.repoglow/remotion-render-frames-command.txt',
-      '.repoglow/remotion-render-video-command.txt',
-      '.repoglow/VIEW_RESULTS.md',
-      '.repoglow/open-results.sh',
+    visibleFiles: visibleFiles.length ? visibleFiles : [
+      'README.proposed.md',
+      `repoglow-assets/${slug}-product-demo.svg`,
+      `repoglow-assets/${slug}-screen-tour.svg`,
+    ],
+    cacheFiles: [
+      '.repoglow/cache/analysis.json',
+      '.repoglow/cache/evidence.json',
+      '.repoglow/cache/visual-evidence.json',
+      '.repoglow/cache/runtime-capture-plan.json',
+      '.repoglow/cache/runtime-capture-plan.md',
+      '.repoglow/cache/understand-evidence.json',
+      '.repoglow/cache/export-manifest.json',
+      '.repoglow/cache/export-receipt.json',
+      '.repoglow/cache/REVIEW_CHECKLIST.md',
+      '.repoglow/cache/README_QUALITY.md',
+      '.repoglow/cache/README_PLAN.md',
+      '.repoglow/cache/storyboard.json',
+      '.repoglow/cache/remotion-props.json',
+      '.repoglow/cache/codex-brief.txt',
+      '.repoglow/cache/agent-brief.txt',
+      '.repoglow/cache/repoglow-skill.md',
     ],
   };
 }
 
 export function analyzeRepoGlowProject({ repoPath, outputPackage, aiBackend, allowRuntime, includedFiles = [] }) {
-  const normalizedPath = repoPath?.trim() || '/Users/ozansozuoz/programming-files/repoglow';
-  const selectedPackage = OUTPUT_PACKAGES.find((item) => item.value === outputPackage) ?? OUTPUT_PACKAGES[0];
+  const normalizedPath = repoPath?.trim() || './project';
+  const selectedPackage = resolveOutputPackage(outputPackage);
   const selectedBackend = AI_BACKENDS.find((item) => item.value === aiBackend) ?? AI_BACKENDS[0];
   const selectedFiles = normalizeIncludedFiles(includedFiles);
-  const codexRun = buildCodexRun({ repoPath: normalizedPath, outputPackage: selectedPackage.value, allowRuntime, includedFiles: selectedFiles });
+  const agentRun = buildAgentRun({ aiBackend: selectedBackend.value, repoPath: normalizedPath, outputPackage: selectedPackage.value, allowRuntime, includedFiles: selectedFiles });
   const evidence = [
     {
       id: 'ev-001',
-      claim: 'RepoGlow should start as a three-step local workflow, not a dense dashboard.',
-      confidence: 0.96,
-      source: 'sketches/README.md, src/main.jsx',
-      detail: 'The current direction is choose source, review proof, export kit.',
+      claim: 'RepoGlow is scoped to one GitHub-safe README result.',
+      confidence: 0.94,
+      source: 'README.md, src/main.jsx',
+      detail: 'The product surface is README.proposed.md plus repoglow-assets/.',
     },
     {
       id: 'ev-002',
-      claim: 'Codex CLI is an optional local backend with dry-run-first safety.',
-      confidence: 0.9,
-      source: 'scripts/repoglow-cli.mjs, src/repoglow.js',
-      detail: 'The bridge prints commands and requires --execute before spawning Codex.',
+      claim: `${selectedBackend.label} is optional and hidden behind dry-run-first safety.`,
+      confidence: selectedBackend.implemented ? 0.82 : 0.48,
+      source: 'scripts/repoglow-cli.mjs',
+      detail: 'The bridge prints prompts and requires --execute --yes before spawning an agent.',
     },
     {
       id: 'ev-003',
-      claim: 'Remotion is a concrete renderer for storyboard output, not a fake video promise.',
-      confidence: 0.86,
-      source: 'src/remotion/Root.jsx, src/remotion/RepoGlowLaunch.jsx',
-      detail: 'Storyboard data is rendered by a deterministic React composition.',
-    },
-    {
-      id: 'ev-004',
       claim: 'The browser preview remains deterministic and does not scan arbitrary local folders by itself.',
       confidence: 0.78,
       source: 'src/main.jsx, README.md',
-      detail: 'Real filesystem access belongs in the CLI/local bridge, not the browser sandbox.',
+      detail: 'Real filesystem access belongs in the CLI/local bridge.',
     },
     {
-      id: 'ev-005',
+      id: 'ev-004',
       claim: 'Full AST-level repo scanning is still a next-stage feature.',
-      confidence: 0.7,
+      confidence: 0.66,
       source: 'scripts/repoglow-cli.mjs, README.md',
-      detail: 'The CLI inspects top-level files and writes proposed artifacts, but deeper evidence extraction remains future work.',
+      detail: 'The current analyzer uses metadata, docs, and shallow source signals.',
     },
     ...(selectedFiles.length ? [{
-      id: 'ev-006',
-      claim: `${selectedFiles.length} advanced focus file${selectedFiles.length === 1 ? '' : 's'} will be prioritized in the kit.` ,
+      id: 'ev-005',
+      claim: `${selectedFiles.length} advanced focus file${selectedFiles.length === 1 ? '' : 's'} will be prioritized in the README preview.`,
       confidence: 0.82,
       source: selectedFiles.slice(0, 3).map((file) => file.path).join(', '),
       detail: 'Focus files are optional hints. The selected folder remains the main repo source.',
@@ -280,12 +360,17 @@ export function analyzeRepoGlowProject({ repoPath, outputPackage, aiBackend, all
     repo: {
       name: normalizedPath.split('/').filter(Boolean).at(-1) || 'local-repo',
       path: normalizedPath,
-      mode: normalizedPath.startsWith('http') ? 'GitHub URL' : 'Local path',
+      mode: normalizedPath.startsWith('http') ? 'Unsupported remote URL' : 'Local path',
       status: allowRuntime ? 'Runtime optional' : 'Static-first',
       package: selectedPackage,
       backend: selectedBackend,
-      score: 86,
-      summary: `RepoGlow turns the selected repo folder into an honest launch kit: proof, architecture, README draft, storyboard JSON, optional Codex prompt, and Remotion preview.${selectedFiles.length ? ` ${selectedFiles.length} advanced focus file${selectedFiles.length === 1 ? '' : 's'} selected for priority evidence.` : ''}`,
+      score: Math.round(Math.min(96, Math.max(45, confidenceStats(evidence).grounded / Math.max(1, evidence.length) * 52 + confidenceStats(evidence).high * 7 + confidenceStats(evidence).medium * 4))),
+      readiness: {
+        band: selectedFiles.length ? 'usable' : 'preview',
+        reasons: selectedFiles.length ? ['focus files selected for prioritization'] : ['browser preview uses static sample signals'],
+        warnings: ['Run the CLI export for real repo evidence before applying a README.'],
+      },
+      summary: `RepoGlow turns the selected repo folder into a GitHub-safe README preview: README.proposed.md plus repoglow-assets/.${selectedFiles.length ? ` ${selectedFiles.length} focus file${selectedFiles.length === 1 ? '' : 's'} selected for priority context.` : ''}`,
     },
     steps: STEPS,
     files: [...selectedFiles, ...SAMPLE_FILES],
@@ -293,10 +378,11 @@ export function analyzeRepoGlowProject({ repoPath, outputPackage, aiBackend, all
     confidence: confidenceStats(evidence),
     codex: {
       ...CODEX_BRIDGE,
-      run: codexRun,
+      run: buildCodexRun({ repoPath: normalizedPath, outputPackage: selectedPackage.value, allowRuntime, includedFiles: selectedFiles }),
     },
+    agent: agentRun,
     remotion: {
-      status: 'Template ready',
+      status: 'Internal renderer utility',
       compositionId: 'RepoGlowLaunch',
       width: 1920,
       height: 1080,
@@ -306,30 +392,28 @@ export function analyzeRepoGlowProject({ repoPath, outputPackage, aiBackend, all
       storyboard: DEFAULT_STORYBOARD,
     },
     artifacts: [
-      { id: 'readme', title: 'README.proposed.md', plain: 'A source-backed opening section and demo guide.', state: 'Draft export' },
-      { id: 'diagram', title: 'diagram.mmd', plain: 'Simple architecture map grounded in files and scripts.', state: 'Draft export' },
-      { id: 'storyboard', title: 'storyboard.json', plain: 'Scene list that can feed Remotion templates.', state: 'Ready for renderer' },
-      { id: 'remotion', title: 'remotion-preview.png', plain: 'One-frame preview or full MP4 via Remotion.', state: 'Template added' },
-      { id: 'codex', title: 'codex-brief.txt', plain: 'Dry-run local prompt for richer evidence writing.', state: 'Optional' },
+      { id: 'readme', title: 'README.proposed.md', plain: 'The one README preview users are meant to review.', state: 'Visible result' },
+      { id: 'demo', title: 'repoglow-assets/<project>-product-demo.svg', plain: 'An animated, repo-derived product introduction for the top of the README.', state: 'Visible asset' },
+      { id: 'tour', title: 'repoglow-assets/<project>-screen-tour.svg', plain: 'A cycling tour of reconstructed important screens with safe mock data.', state: 'Visible asset' },
     ],
     architecture: [
-      { label: 'Intake', value: 'Local path, GitHub URL, or archive', evidence: 'UI + CLI args' },
-      { label: 'Analyzer', value: 'Static file metadata, manifests, docs, scripts', evidence: 'No runtime by default' },
-      { label: 'Evidence ledger', value: 'Claims with source paths and confidence', evidence: 'Trust layer' },
-      { label: 'Export writers', value: 'Proposed assets under .repoglow/', evidence: 'Local-first' },
-      { label: 'Render lane', value: 'Storyboard JSON becomes Remotion composition', evidence: 'React video template' },
+      { label: 'Input', value: 'Local repo folder plus optional focus hints', evidence: 'UI + CLI args' },
+      { label: 'Analyzer', value: 'Static metadata, README, scripts, and shallow source signals', evidence: 'No runtime by default' },
+      { label: 'Identity', value: 'Project type, one-liner, first useful path', evidence: 'User can review before applying' },
+      { label: 'README result', value: 'README.proposed.md plus repoglow-assets/', evidence: 'Single visible output lane' },
+      { label: 'Cache', value: '.repoglow/cache/ stores evidence and prompts', evidence: 'Hidden by default' },
     ],
-    exportManifest: buildExportManifest({ repoPath: normalizedPath, outputPackage, aiBackend, allowRuntime, includedFiles: selectedFiles }),
+    exportManifest: buildExportManifest({ repoPath: normalizedPath, outputPackage: selectedPackage.value, aiBackend, allowRuntime, includedFiles: selectedFiles }),
     honesty: [
-      'The repo folder is the main input; advanced focus files are optional.',
-      'Codex is dry-run-first and requires explicit --execute.',
-      'Remotion renders from storyboard data; RepoGlow does not claim AI-generated video magic.',
+      'The repo folder is the main input; focus files are optional.',
+      'The visible output is one README preview plus assets.',
+      'Evidence and agent prompts are cache files, not product outputs.',
       'Runtime capture is optional and off by default.',
     ],
     nextActions: [
-      'Expand CLI scanning from top-level metadata to file-by-file evidence extraction.',
-      'Add an asset editor screen for generated README, diagram, and storyboard drafts.',
-      'Render a full MP4 from the Remotion template after the storyboard contract stabilizes.',
+      'Run the local CLI export to build repo-specific evidence.',
+      'Add a preview/apply flow so users can accept the proposed README without file confusion.',
+      'Make the hero SVG more repo-specific as the evidence indexer improves.',
     ],
   };
 }

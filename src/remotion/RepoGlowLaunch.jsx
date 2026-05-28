@@ -30,9 +30,37 @@ function ease(frame, input, output) {
   });
 }
 
-function splitText(text, max = 108) {
+function splitText(text, max = 118) {
   const value = String(text ?? '').replace(/\s+/g, ' ').trim();
   return value.length > max ? `${value.slice(0, max - 1).trim()}…` : value;
+}
+
+function normalizedStoryboard(storyboard = DEFAULT_STORYBOARD) {
+  const scenes = Array.isArray(storyboard.scenes) && storyboard.scenes.length
+    ? storyboard.scenes
+    : DEFAULT_STORYBOARD.scenes;
+  return {
+    ...DEFAULT_STORYBOARD,
+    ...storyboard,
+    scenes: scenes.map((scene, index) => ({
+      id: scene.id || `scene-${index + 1}`,
+      title: scene.title || DEFAULT_STORYBOARD.scenes[index]?.title || `Scene ${index + 1}`,
+      seconds: Math.max(2, Number(scene.seconds || DEFAULT_STORYBOARD.scenes[index]?.seconds || 6)),
+      visual: scene.visual || scene.proof || DEFAULT_STORYBOARD.scenes[index]?.visual || '',
+      proof: scene.proof || 'Evidence stays in the generated evidence files.',
+      confidence: scene.confidence || 'Medium',
+    })),
+  };
+}
+
+function sceneWindows(storyboard, fps) {
+  let cursor = 0;
+  return storyboard.scenes.map((scene) => {
+    const duration = Math.max(1, Math.round(scene.seconds * fps));
+    const window = { scene, from: cursor, to: cursor + duration, duration };
+    cursor += duration;
+    return window;
+  });
 }
 
 function Badge({ children, color = palette.paper }) {
@@ -47,7 +75,7 @@ function Badge({ children, color = palette.paper }) {
       fontSize: 24,
       fontWeight: 800,
       color: palette.ink,
-      boxShadow: `0 8px 0 rgba(23, 26, 21, 0.13)`,
+      boxShadow: '0 8px 0 rgba(23, 26, 21, 0.13)',
     }}>
       {children}
     </div>
@@ -55,169 +83,134 @@ function Badge({ children, color = palette.paper }) {
 }
 
 function Header({ storyboard }) {
-  const tag = storyboard?.subtitle?.includes('morning briefing') ? 'calm morning brief · 3 actions' : 'human story first · evidence behind it';
   return (
     <div style={{ position: 'absolute', top: 54, left: 64, right: 64, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-      <Badge color={palette.paper}>{storyboard?.title ?? 'RepoGlow'}</Badge>
-      <Badge color="#e9f3db">{tag}</Badge>
+      <Badge color={palette.paper}>{splitText(storyboard.title ?? 'RepoGlow', 42)}</Badge>
+      <Badge color="#e9f3db">human story first · evidence visible</Badge>
     </div>
   );
 }
 
-function ProblemScene({ storyboard }) {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const scene = storyboard.scenes?.[0] ?? {};
-  const titleY = ease(frame, [0, 28], [50, 0]);
-  const opacity = ease(frame, [0, 24], [0, 1]);
-  const chips = ['review waiting', 'thread blocked', 'calendar squeezed', 'ticket stale', 'status unclear'];
-
+function EvidenceFooter({ scene }) {
   return (
-    <div style={{ opacity, transform: `translateY(${titleY}px)`, position: 'absolute', left: 112, top: 156, width: 1120 }}>
-      <div style={{ fontSize: 31, fontWeight: 850, color: palette.olive, marginBottom: 24 }}>The real opening scene</div>
-      <h1 style={{ margin: 0, fontSize: 126, lineHeight: 0.9, letterSpacing: '-0.07em', maxWidth: 1060 }}>{storyboard.title}</h1>
-      <p style={{ margin: '32px 0 0', fontSize: 42, lineHeight: 1.18, maxWidth: 1000, color: palette.muted }}>{splitText(scene.visual || storyboard.subtitle, 145)}</p>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, marginTop: 48 }}>
-        {chips.map((chip, index) => {
-          const chipY = ease(frame - index * 5, [18, 42], [30, 0]);
-          const chipOpacity = ease(frame - index * 5, [18, 38], [0, 1]);
-          return <div key={chip} style={{ opacity: chipOpacity, transform: `translateY(${chipY}px)` }}><Badge color={[palette.warm, '#eef4dd', '#f7dfc9', '#e6edf1', '#f8ead5'][index]}>{chip}</Badge></div>;
-        })}
-      </div>
-      <div style={{ marginTop: 54, fontSize: 28, color: palette.muted }}>Not a tech-stack tour. Not a wall of evidence. A product moment someone can feel.</div>
-    </div>
-  );
-}
-
-function MorningBrief({ storyboard }) {
-  const frame = useCurrentFrame();
-  const local = frame - 165;
-  const opacity = ease(local, [0, 24], [0, 1]);
-  const scale = spring({ frame: local, fps: 30, from: 0.94, to: 1, config: { damping: 20, stiffness: 85 } });
-  const actions = storyboard.demoActions?.length ? storyboard.demoActions : [
-    'Review the longest-waiting PR',
-    'Answer the blocker thread',
-    'Protect the next focus block',
-  ];
-
-  return (
-    <div style={{ opacity, transform: `scale(${scale})`, position: 'absolute', left: 610, top: 148, width: 930 }}>
+    <div style={{
+      position: 'absolute',
+      left: 112,
+      right: 112,
+      bottom: 96,
+      display: 'grid',
+      gridTemplateColumns: '220px 1fr',
+      gap: 18,
+      alignItems: 'center',
+      color: palette.ink,
+    }}>
+      <Badge color={scene.confidence === 'High' ? '#e9f3db' : '#f8ead5'}>{scene.confidence} confidence</Badge>
       <div style={{
-        background: palette.paper,
-        border: `4px solid ${palette.ink}`,
-        borderRadius: 44,
-        padding: 36,
-        boxShadow: `0 28px 90px rgba(23, 26, 21, 0.16)`,
+        border: `2px solid rgba(23, 26, 21, 0.25)`,
+        borderRadius: 24,
+        padding: '18px 22px',
+        background: 'rgba(255, 253, 247, 0.82)',
+        fontSize: 24,
+        color: palette.muted,
+        fontWeight: 800,
       }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 26 }}>
-          <div>
-            <div style={{ fontSize: 24, color: palette.muted, fontWeight: 800 }}>Good morning</div>
-            <div style={{ fontSize: 56, fontWeight: 950, letterSpacing: '-0.055em' }}>3 things need you</div>
-          </div>
-          <Badge color="#edf5de">30 sec</Badge>
-        </div>
-        <div style={{ display: 'grid', gap: 16 }}>
-          {actions.slice(0, 3).map((action, index) => {
-            const row = ease(local - index * 9, [20, 45], [40, 0]);
-            const rowOpacity = ease(local - index * 9, [20, 42], [0, 1]);
+        Proof: {splitText(scene.proof, 150)}
+      </div>
+    </div>
+  );
+}
+
+function StoryScene({ scene, storyboard, localFrame, index }) {
+  const { fps } = useVideoConfig();
+  const durationFrames = Math.max(1, Math.round(scene.seconds * fps));
+  const opacity = ease(localFrame, [0, 18, Math.max(24, durationFrames - 16), durationFrames], [0, 1, 1, 0]);
+  const y = ease(localFrame, [0, 30], [48, 0]);
+  const scale = spring({ frame: localFrame, fps, from: 0.96, to: 1, config: { damping: 21, stiffness: 82 } });
+  const isLoop = scene.id === 'loop' || /→/.test(scene.visual);
+  const loopItems = String(scene.visual || '').split('→').map((item) => item.trim()).filter(Boolean).slice(0, 4);
+
+  return (
+    <div style={{ opacity, transform: `translateY(${y}px) scale(${scale})`, position: 'absolute', inset: 0 }}>
+      <div style={{ position: 'absolute', left: 112, top: 170, width: 1240 }}>
+        <div style={{ fontSize: 30, fontWeight: 850, color: palette.olive, marginBottom: 24 }}>Scene {index + 1} · {scene.title}</div>
+        {index === 0 ? (
+          <h1 style={{ margin: 0, fontSize: 122, lineHeight: 0.9, letterSpacing: '-0.07em', maxWidth: 1100 }}>{splitText(storyboard.title, 70)}</h1>
+        ) : (
+          <h2 style={{ margin: 0, fontSize: 102, lineHeight: 0.92, letterSpacing: '-0.07em', maxWidth: 1180 }}>{splitText(scene.title, 85)}</h2>
+        )}
+        <p style={{ margin: '32px 0 0', fontSize: 40, lineHeight: 1.18, maxWidth: 1120, color: palette.muted }}>{splitText(scene.visual || storyboard.subtitle, 170)}</p>
+      </div>
+      {isLoop && loopItems.length >= 3 && (
+        <div style={{ position: 'absolute', left: 112, right: 112, top: 600, display: 'grid', gridTemplateColumns: `repeat(${loopItems.length}, 1fr)`, gap: 18 }}>
+          {loopItems.map((item, itemIndex) => {
+            const lift = ease(localFrame - itemIndex * 8, [12, 42], [38, 0]);
+            const itemOpacity = ease(localFrame - itemIndex * 8, [12, 38], [0, 1]);
             return (
-              <div key={action} style={{
-                opacity: rowOpacity,
-                transform: `translateX(${row}px)`,
-                display: 'grid',
-                gridTemplateColumns: '62px 1fr auto',
-                gap: 18,
-                alignItems: 'center',
-                background: [palette.warm, '#eef3df', '#edf2f4'][index],
+              <div key={item} style={{
+                opacity: itemOpacity,
+                transform: `translateY(${lift}px)`,
+                minHeight: 185,
+                background: [palette.green, palette.warm, '#e8eff1', '#f5dfcc'][itemIndex % 4],
                 border: `3px solid ${palette.ink}`,
-                borderRadius: 28,
-                padding: 20,
+                borderRadius: 32,
+                padding: 26,
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
               }}>
-                <div style={{ width: 54, height: 54, borderRadius: 18, background: [palette.clay, palette.amber, palette.green][index], display: 'grid', placeItems: 'center', fontSize: 27, fontWeight: 950 }}>{index + 1}</div>
-                <div style={{ fontSize: 30, fontWeight: 850, lineHeight: 1.12 }}>{splitText(action, 58)}</div>
-                <div style={{ color: palette.olive, fontSize: 21, fontWeight: 850 }}>do first</div>
+                <div style={{ fontSize: 22, fontWeight: 900, color: palette.olive }}>0{itemIndex + 1}</div>
+                <div style={{ fontSize: 30, fontWeight: 950, lineHeight: 1.08, letterSpacing: '-0.045em' }}>{splitText(item, 78)}</div>
               </div>
             );
           })}
         </div>
-      </div>
-    </div>
-  );
-}
-
-function LoopScene({ storyboard }) {
-  const frame = useCurrentFrame();
-  const local = frame - 390;
-  const opacity = ease(local, [0, 24], [0, 1]);
-  const scene = storyboard.scenes?.[2] ?? {};
-  const labels = String(scene.visual || 'Brief → Actions → Focus → Status').split('→').map((item) => item.trim()).filter(Boolean).slice(0, 4);
-  const fallback = ['Brief', 'Actions', 'Focus', 'Status'];
-  const items = labels.length >= 3 ? labels : fallback;
-
-  return (
-    <div style={{ opacity, position: 'absolute', left: 100, right: 100, top: 190 }}>
-      <h2 style={{ margin: 0, fontSize: 92, letterSpacing: '-0.07em', lineHeight: 0.95 }}>One loop, not another dashboard</h2>
-      <p style={{ margin: '22px 0 50px', fontSize: 34, color: palette.muted, maxWidth: 1120 }}>{splitText(storyboard.subtitle, 150)}</p>
-      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${items.length}, 1fr)`, gap: 18 }}>
-        {items.map((item, index) => {
-          const lift = ease(local - index * 8, [20, 52], [50, 0]);
-          const itemOpacity = ease(local - index * 8, [20, 48], [0, 1]);
-          return (
-            <div key={item} style={{
-              opacity: itemOpacity,
-              transform: `translateY(${lift}px)`,
-              minHeight: 220,
-              background: [palette.green, palette.warm, '#e8eff1', '#f5dfcc'][index % 4],
-              border: `3px solid ${palette.ink}`,
-              borderRadius: 34,
-              padding: 28,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-            }}>
-              <div style={{ fontSize: 23, fontWeight: 900, color: palette.olive }}>0{index + 1}</div>
-              <div style={{ fontSize: 33, fontWeight: 950, lineHeight: 1.08, letterSpacing: '-0.045em' }}>{splitText(item, 78)}</div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function CtaScene({ storyboard }) {
-  const frame = useCurrentFrame();
-  const local = frame - 660;
-  const opacity = ease(local, [0, 28], [0, 1]);
-  const y = ease(local, [0, 32], [42, 0]);
-  const cta = storyboard.cta || storyboard.scenes?.[3]?.title || 'Open the project with a clear next step.';
-
-  return (
-    <div style={{ opacity, transform: `translateY(${y}px)`, position: 'absolute', left: 130, top: 215, width: 1250 }}>
-      <div style={{ fontSize: 32, color: palette.olive, fontWeight: 850, marginBottom: 24 }}>Better generated output should end with a next step</div>
-      <h2 style={{ margin: 0, fontSize: 118, lineHeight: 0.9, letterSpacing: '-0.075em' }}>{cta}</h2>
-      <p style={{ margin: '34px 0 0', fontSize: 38, color: palette.muted, maxWidth: 1040 }}>Open the morning brief. Do the three things that unblock the team. Walk into standup with the answer.</p>
+      )}
+      {index === 1 && (
+        <div style={{ position: 'absolute', right: 150, top: 235, width: 430, display: 'grid', gap: 18 }}>
+          {(storyboard.demoActions || []).slice(0, 3).map((action, actionIndex) => {
+            const row = ease(localFrame - actionIndex * 8, [20, 44], [36, 0]);
+            const rowOpacity = ease(localFrame - actionIndex * 8, [20, 42], [0, 1]);
+            return (
+              <div key={action} style={{
+                opacity: rowOpacity,
+                transform: `translateX(${row}px)`,
+                background: [palette.warm, '#eef3df', '#edf2f4'][actionIndex],
+                border: `3px solid ${palette.ink}`,
+                borderRadius: 28,
+                padding: 22,
+                fontSize: 28,
+                fontWeight: 850,
+                lineHeight: 1.12,
+              }}>
+                {actionIndex + 1}. {splitText(action, 58)}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <EvidenceFooter scene={scene} />
     </div>
   );
 }
 
 export function RepoGlowLaunch({ storyboard = DEFAULT_STORYBOARD }) {
   const frame = useCurrentFrame();
-  const progress = ease(frame, [0, 890], [4, 100]);
+  const { fps, durationInFrames } = useVideoConfig();
+  const data = normalizedStoryboard(storyboard);
+  const windows = sceneWindows(data, fps);
+  const active = windows.find((window) => frame >= window.from && frame < window.to) ?? windows.at(-1);
+  const progress = ease(frame, [0, Math.max(1, durationInFrames - 1)], [4, 100]);
 
   return (
     <AbsoluteFill style={{
-      background: `radial-gradient(circle at 82% 18%, rgba(189, 223, 155, 0.7), transparent 310px), linear-gradient(135deg, ${palette.paper}, ${palette.wash})`,
+      background: `radial-gradient(circle at 82% 18%, rgba(189, 223, 155, 0.62), transparent 310px), linear-gradient(135deg, ${palette.paper}, ${palette.wash})`,
       color: palette.ink,
       fontFamily: 'Avenir Next, ui-rounded, system-ui, -apple-system, BlinkMacSystemFont, sans-serif',
       overflow: 'hidden',
     }}>
       <div style={{ position: 'absolute', inset: 34, border: `3px solid rgba(23, 26, 21, 0.2)`, borderRadius: 46 }} />
-      <Header storyboard={storyboard} />
-      {frame < 180 && <ProblemScene storyboard={storyboard} />}
-      {frame >= 150 && frame < 430 && <MorningBrief storyboard={storyboard} />}
-      {frame >= 375 && frame < 700 && <LoopScene storyboard={storyboard} />}
-      {frame >= 650 && <CtaScene storyboard={storyboard} />}
+      <Header storyboard={data} />
+      {active && <StoryScene scene={active.scene} storyboard={data} localFrame={frame - active.from} index={windows.indexOf(active)} />}
       <div style={{ position: 'absolute', left: 64, right: 64, bottom: 54, height: 18, borderRadius: 999, background: 'rgba(23, 26, 21, 0.1)', overflow: 'hidden' }}>
         <div style={{ width: `${progress}%`, height: '100%', borderRadius: 999, background: palette.olive }} />
       </div>

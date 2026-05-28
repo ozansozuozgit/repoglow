@@ -2,9 +2,17 @@
   "name": "repoglow",
   "private": false,
   "version": "0.3.0",
-  "description": "Local-first CLI and preview studio for turning repos into evidence-backed launch kits.",
+  "description": "Local-first CLI and preview app for GitHub-safe README glow-ups.",
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ozansozuozgit/repoglow.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ozansozuozgit/repoglow/issues"
+  },
+  "homepage": "https://github.com/ozansozuozgit/repoglow#readme",
   "bin": {
     "repoglow": "scripts/repoglow-cli.mjs"
   },
@@ -20,10 +28,10 @@
     "test:smoke": "node scripts/test-repoglow-smoke.mjs",
     "repoglow:doctor": "node scripts/repoglow-cli.mjs doctor",
     "repoglow:analyze": "node scripts/repoglow-cli.mjs analyze . --json",
-    "repoglow:export": "node scripts/repoglow-cli.mjs export . --package overview --no-run",
-    "repoglow:codex:dry": "node scripts/repoglow-cli.mjs codex . --agent codex --package overview --no-run",
-    "remotion:still": "remotion still src/remotion/index.jsx RepoGlowLaunch .repoglow/remotion-preview.png --frame=45 --overwrite",
-    "remotion:render": "remotion render src/remotion/index.jsx RepoGlowLaunch .repoglow/repoglow-launch.mp4 --overwrite",
+    "repoglow:export": "node scripts/repoglow-cli.mjs .",
+    "repoglow:codex:dry": "node scripts/repoglow-cli.mjs codex . --agent codex --mode standard --no-run",
+    "remotion:still": "remotion still src/remotion/index.jsx RepoGlowLaunch .repoglow/cache/remotion-preview.png --frame=45 --overwrite",
+    "remotion:render": "remotion render src/remotion/index.jsx RepoGlowLaunch .repoglow/cache/repoglow-launch.mp4 --overwrite",
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {
